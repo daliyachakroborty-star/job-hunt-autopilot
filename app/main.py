@@ -1,4 +1,4 @@
-"""Web UI (FastAPI + Jinja). Run: uvicorn app.main:app"""
+﻿"""Web UI (FastAPI + Jinja). Run: uvicorn app.main:app"""
 import base64
 import json
 import os
@@ -15,7 +15,6 @@ from fastapi.templating import Jinja2Templates
 
 from . import (
     __version__,
-    apollo,
     config,
     db,
     gemini,
@@ -25,6 +24,7 @@ from . import (
     quickenrich,
     resume,
     runner,
+    schools,
     sender,
     settings,
     sources,
@@ -228,8 +228,19 @@ def targets_page(request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request):
     S = settings.get_all()
-    groups = [(g, settings.GROUPS[g], settings.spec_for(g)) for g in ("ai", "contacts", "email", "sending", "schedule")]
-    return page(request, "settings.html", S=S, groups=groups, title="Settings", ctc_note="")
+    groups = [(g, settings.GROUPS[g], settings.spec_for(g)) for g in ("ai", "contacts", "schools", "email", "sending", "schedule")]
+    return page(request, "settings.html", S=S, groups=groups, title="Settings", ctc_note="",
+                school_resume=(config.resume_dir() / schools.RESUME_FILE).exists())
+
+
+@app.post("/schools/resume")
+async def school_resume_upload(file: UploadFile = File(...)):
+    data = await file.read()
+    if not data.startswith(b"%PDF"):
+        return back("/settings#schools", "Please upload a PDF.")
+    config.resume_dir().mkdir(parents=True, exist_ok=True)
+    (config.resume_dir() / schools.RESUME_FILE).write_bytes(data)
+    return back("/settings#schools", "School resume saved.")
 
 
 @app.post("/settings/{group}")
@@ -273,19 +284,6 @@ async def test_quickenrich(request: Request):
                     f"QuickEnrich answered: {res.get('message', 'unexpected reply')}")
     except quickenrich.QuickEnrichError as e:
         return back("/settings#contacts", f"QuickEnrich error: {e}")
-
-
-@app.post("/settings-test/apollo")
-async def test_apollo(request: Request):
-    S = await _save_then(request, "contacts")
-    if not apollo.enabled(S):
-        return back("/settings#contacts", "Add your Apollo API key first.")
-    try:
-        res = apollo._post(S, "mixed_people/api_search", {"q_organization_domains_list": ["apollo.io"], "per_page": 1, "page": 1})
-        return back("/settings#contacts", f"Apollo works (search is free). Reveals left today: {apollo.reveals_left(S)}."
-                    if "people" in res else "Apollo answered, but not as expected.")
-    except apollo.ApolloError as e:
-        return back("/settings#contacts", f"Apollo error: {e}")
 
 
 @app.post("/settings-test/gemini")

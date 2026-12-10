@@ -99,4 +99,4 @@ def test_autopilot_controls(monkeypatch):
     monkeypatch.setattr(runner, "run_step", lambda step, manual=False: ran.append(step) or "ok")
     monkeypatch.setenv("AUTOPILOT_SYNC_RUN", "1")
     r = c.post("/run/autopilot", follow_redirects=False)
-    assert r.status_code == 303 and ran == ["scout", "prepare", "send", "track"]
+    assert r.status_code == 303 and ran == ["scout", "prepare", "schools", "send", "track"]

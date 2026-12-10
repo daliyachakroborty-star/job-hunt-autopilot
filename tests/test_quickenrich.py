@@ -2,7 +2,7 @@ import httpx
 
 from app import db, quickenrich, settings
 
-from .test_apollo import _setup
+from .helpers_prepare import setup_prepare
 
 PEOPLE = [{"first_name": "Sam", "last_name": "Lee", "title": "Software Engineer", "has_email": True,
            "employee_linkedin": "https://linkedin.com/in/sam"},
@@ -27,8 +27,8 @@ class FakeQE:
 
 
 def _qe(monkeypatch, fake, **kw):
-    prepare = _setup(monkeypatch, lambda *a, **k: (_ for _ in ()).throw(AssertionError("Apollo should not be called")), **kw)
-    settings.set_many(dict(quickenrich_api_key="qk", apollo_api_key=""))
+    prepare = setup_prepare(monkeypatch, **kw)
+    settings.set_many(dict(quickenrich_api_key="qk"))
     monkeypatch.setattr(quickenrich.httpx, "request", fake)
     return prepare
 

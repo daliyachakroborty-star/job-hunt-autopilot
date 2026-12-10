@@ -30,11 +30,16 @@
     <div class="row" style="margin-top:14px"><button>Save</button>
       {% if key == "ai" %}<button class="ghost" formaction="/settings-test/gemini">Test Gemini</button>{% endif %}
       {% if key == "email" %}<button class="ghost" formaction="/settings-test/email">Send test email</button>{% endif %}
-      {% if key == "contacts" %}<button class="ghost" formaction="/settings-test/quickenrich">Test QuickEnrich (free)</button>
-      <button class="ghost" formaction="/settings-test/apollo">Test Apollo (free)</button>{% endif %}
+      {% if key == "contacts" %}<button class="ghost" formaction="/settings-test/quickenrich">Test QuickEnrich (free)</button>{% endif %}
     </div>
     {% if key in ("ai", "email", "contacts") %}<p class="help">Test also saves what you typed.</p>{% endif %}
   </form>
+  {% if key == "schools" %}
+  <form method="post" action="/schools/resume" enctype="multipart/form-data" class="row" style="margin-top:14px">
+    <label>School resume (PDF): {{ "uploaded" if school_resume else "not uploaded yet" }}</label>
+    <input type="file" name="file" accept="application/pdf" required> <button class="ghost">Upload</button>
+  </form>
+  {% endif %}
 </div>
 {% endfor %}
 {% endblock %}

@@ -64,12 +64,14 @@ def pick(S: dict, jobs: list[dict], now: datetime | None = None) -> list[dict]:
     return out[:slots]
 
 
-def signature(S: dict) -> str:
+def signature(S: dict, j: dict | None = None) -> str:
+    if j and j.get("role_track") == "school" and str(S.get("school_signature") or "").strip():
+        return S["school_signature"].strip()
     return (S.get("signature") or S.get("your_name") or "").strip()
 
 
 def send_one(S: dict, j: dict) -> str:
-    sig = signature(S)
+    sig = signature(S, j)
     if j["_kind"] == "first":
         body = j["email_body"].strip() + (f"\n\n{sig}" if sig else "")
         name = re.sub(r"[^\w.-]+", "_", (S.get("your_name") or "Resume").strip()) + "_Resume.pdf"

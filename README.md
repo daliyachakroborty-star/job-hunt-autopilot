@@ -115,16 +115,23 @@ The dashboard shows a checklist. Work through it top to bottom:
 
 Other providers work too: change the SMTP/IMAP host and port.
 
-### Apollo.io contact finder (optional, free plan)
+### QuickEnrich contact finder
 
-Without Apollo the app uses Gemini + Google Search to find a public contact. With an Apollo key it also searches Apollo's
-people database for the founder, hiring manager or HR lead at the company and reveals their verified work email.
+Without it the app uses Gemini + Google Search to find a public contact. With a [QuickEnrich](https://app.quickenrich.io/docs)
+key it searches QuickEnrich's people database for the recruiter, HR lead or founder and gets their verified work email.
 
-1. Create a key at <https://developer.apollo.io/#/keys> (Private, master key).
-2. Paste it into **Settings → Finding the right person (Apollo)** and click **Test Apollo** (free).
-3. Searching is free; each revealed email costs 1 credit. The app caps reveals per day (default 2) and per 30 days
-   (default 60) so the free plan is never exceeded. Apollo is skipped when the job post or web search already gives a
-   personal, verified email.
+1. Copy your key from app.quickenrich.io → Settings → API key.
+2. Paste it into **Settings → Finding the right person** and click **Test QuickEnrich** (free).
+3. Searching is free; each email found costs 1 credit. The app caps this per day (default 8) and per 30 days
+   (default 240), shared by jobs and schools. It is skipped when the job post already gives a personal email.
+
+### Schools (teaching jobs)
+
+Turn on **Settings → Schools**, upload a teaching resume (PDF), list cities, and edit the email templates
+(`{greeting}`, `{school}`, `{school_and_city}`, `{city}`, `{your_name}`). Twice a day the app finds schools in those
+cities through QuickEnrich, picks the principal / head of school / academic director, and queues an application with
+that resume. If the daily credit cap is reached it uses the school's public office email instead (free). Schools go
+through the same sending limits, follow-ups and reply tracking as jobs.
 
 ### Running overnight (Windows)
 

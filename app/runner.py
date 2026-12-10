@@ -7,11 +7,12 @@ from datetime import datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from . import db, prepare, scout, sender, settings, tracker
+from . import db, prepare, schools, scout, sender, settings, tracker
 from .util import StepError, parse_hours, tz_or_utc
 
-STEPS = {"scout": scout.run, "prepare": prepare.run, "send": sender.run, "track": tracker.run}
-LABELS = {"scout": "Find jobs", "prepare": "Prepare applications", "send": "Send emails", "track": "Check replies"}
+STEPS = {"scout": scout.run, "prepare": prepare.run, "schools": schools.run, "send": sender.run, "track": tracker.run}
+LABELS = {"scout": "Find jobs", "prepare": "Prepare applications", "schools": "Find schools", "send": "Send emails",
+          "track": "Check replies"}
 _locks = {k: threading.Lock() for k in STEPS}
 _sched: BackgroundScheduler | None = None
 
@@ -40,7 +41,7 @@ def run_in_background(step: str) -> None:
 
 def run_autopilot(manual: bool = True) -> str:
     """Run all 4 stages end-to-end: search -> prepare (HR/founder + tailored PDF + mail) -> send -> track."""
-    parts = [f"{LABELS[step]}: {run_step(step, manual=manual)}" for step in ("scout", "prepare", "send", "track")]
+    parts = [f"{LABELS[step]}: {run_step(step, manual=manual)}" for step in ("scout", "prepare", "schools", "send", "track")]
     summary = " | ".join(parts)
     db.log("autopilot", summary)
     return summary
@@ -65,6 +66,9 @@ def reschedule() -> None:
     tz = tz_or_utc(S.get("user_timezone"))
     _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("scout_hours"), "8,13"), minute=0, timezone=tz), args=["scout"], id="scout")
     _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("prepare_hours"), "9-17"), minute=15, timezone=tz), args=["prepare"], id="prepare")
+    if settings.flag(S, "schools_enabled"):
+        _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("school_hours"), "10,14"), minute=45, timezone=tz),
+                       args=["schools"], id="schools")
     _sched.add_job(run_step, CronTrigger(minute=5), args=["send"], id="send")  # every hour; recipient windows decide
     _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("track_hours"), "8,12,16"), minute=30, timezone=tz), args=["track"], id="track")
     if settings.flag(S, "keep_awake") and sys.platform == "win32":
