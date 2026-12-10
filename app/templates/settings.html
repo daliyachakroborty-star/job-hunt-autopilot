@@ -33,7 +33,7 @@
       {% if key == "contacts" %}<button class="ghost" formaction="/settings-test/quickenrich">Test QuickEnrich (free)</button>
       <button class="ghost" formaction="/settings-test/apollo">Test Apollo (free)</button>{% endif %}
     </div>
-    {% if key in ("ai", "email", "contacts") %}<p class="help">Save first, then test.</p>{% endif %}
+    {% if key in ("ai", "email", "contacts") %}<p class="help">Test also saves what you typed.</p>{% endif %}
   </form>
 </div>
 {% endfor %}

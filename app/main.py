@@ -234,7 +234,17 @@ def settings_page(request: Request):
 
 @app.post("/settings/{group}")
 async def settings_save(group: str, request: Request):
-    form = await request.form()
+    _save_group(group, await request.form())
+    return back("/targets" if group == "targets" else f"/settings#{group}", "Saved.")
+
+
+async def _save_then(request: Request, group: str) -> dict:
+    """Test buttons submit the same form: save what's typed first, so 'Test' never checks an old value."""
+    _save_group(group, await request.form())
+    return settings.get_all()
+
+
+def _save_group(group: str, form) -> None:
     values = {}
     for f in settings.spec_for(group):
         k = f["key"]
@@ -247,12 +257,11 @@ async def settings_save(group: str, request: Request):
             values[k] = str(form.get(k, "")).strip()
     settings.set_many(values)
     runner.reschedule()
-    return back("/targets" if group == "targets" else f"/settings#{group}", "Saved.")
 
 
 @app.post("/settings-test/quickenrich")
-def test_quickenrich():
-    S = settings.get_all()
+async def test_quickenrich(request: Request):
+    S = await _save_then(request, "contacts")
     if not quickenrich.enabled(S):
         return back("/settings#contacts", "Add your QuickEnrich API key first.")
     try:
@@ -267,8 +276,8 @@ def test_quickenrich():
 
 
 @app.post("/settings-test/apollo")
-def test_apollo():
-    S = settings.get_all()
+async def test_apollo(request: Request):
+    S = await _save_then(request, "contacts")
     if not apollo.enabled(S):
         return back("/settings#contacts", "Add your Apollo API key first.")
     try:
@@ -280,7 +289,8 @@ def test_apollo():
 
 
 @app.post("/settings-test/gemini")
-def test_gemini():
+async def test_gemini(request: Request):
+    await _save_then(request, "ai")
     try:
         out = gemini.text_of(gemini.generate("Reply with exactly: OK", temperature=0))
         return back("/settings#ai", f"Gemini works: {out.strip()[:40]}")
@@ -289,8 +299,8 @@ def test_gemini():
 
 
 @app.post("/settings-test/email")
-def test_email():
-    S = settings.get_all()
+async def test_email(request: Request):
+    S = await _save_then(request, "email")
     try:
         mailer.send(S, mailer.build(S, S.get("alert_email") or S["your_email"], "Job Hunt Autopilot test", "Sending works."))
         m = mailer.imap_open(S)
