@@ -1,0 +1,141 @@
+"""All user-editable settings, with defaults, types and help text (drives the settings forms)."""
+import json
+import os
+from zoneinfo import ZoneInfo
+
+from . import db
+
+
+def _default_tz() -> str:
+    tz = os.environ.get("TZ") or os.environ.get("DEFAULT_TIMEZONE") or "UTC"
+    try:
+        ZoneInfo(tz)
+        return tz
+    except Exception:
+        return "UTC"
+
+
+CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD", "CHF", "JPY"]
+
+# group, key, label, type, default, help, options
+SPEC = [
+    # ---------------- targets ----------------
+    ("targets", "target_roles", "Target roles", "textarea", "",
+     "One role per line, e.g. People Operations Manager. The AI scores every job against these.", None),
+    ("targets", "seniority", "Seniority", "select", "mid", "", ["entry", "mid", "senior", "lead", "any"]),
+    ("targets", "min_ctc", "Minimum CTC", "number", "0", "Lowest total yearly pay you'd accept (0 = no minimum).", None),
+    ("targets", "ctc_currency", "CTC currency", "select", "INR", "", CURRENCIES),
+    ("targets", "ctc_period", "CTC is entered as", "select", "lakhs_per_year",
+     "lakhs_per_year = Indian LPA (14 means 14,00,000 a year).", ["lakhs_per_year", "per_year", "per_month"]),
+    ("targets", "work_modes", "Work modes you accept", "text", "remote,hybrid,onsite", "Any of: remote, hybrid, onsite (comma separated).", None),
+    ("targets", "candidate_location", "Where you live", "text", "", "City and country, e.g. Kolkata, India.", None),
+    ("targets", "eligible_countries", "Countries you can be hired in", "text", "",
+     "Comma separated, e.g. India. Remote jobs limited to other countries are skipped before the AI sees them.", None),
+    ("targets", "preferred_locations", "Cities for hybrid/onsite", "text", "", "Comma separated, e.g. Kolkata, Bengaluru, Remote.", None),
+    ("targets", "company_preference", "Company preference", "text", "startups and scale-ups", "Free text, e.g. 'funded startups under 300 people'.", None),
+    ("targets", "include_title_words", "Title must contain one of", "textarea", "",
+     "Comma separated words. Empty = built from your target roles. Saves AI quota.", None),
+    ("targets", "exclude_title_words", "Skip titles containing", "text", "intern,internship,trainee", "Comma separated.", None),
+    ("targets", "skip_companies", "Never contact these companies", "text", "", "Comma separated (e.g. your current employer).", None),
+    ("targets", "min_fit_score", "Minimum fit score (0-100)", "number", "70", "Jobs below this become Low fit.", None),
+    ("targets", "extra_facts", "Extra true facts", "textarea", "",
+     "Facts not in your resume the AI may use: notice period, languages, new certificates...", None),
+    # ---------------- AI ----------------
+    ("ai", "gemini_api_key", "Gemini API key", "password", "", "Free at aistudio.google.com -> Get API key. Stored only in your local database.", None),
+    ("ai", "gemini_model_scoring", "Model for scoring", "text", "gemini-2.5-flash-lite", "Any model name AI Studio lists.", None),
+    ("ai", "gemini_model_writing", "Model for research + writing", "text", "gemini-2.5-flash-lite",
+     "Must support Google Search grounding. A bigger model writes better but uses more quota.", None),
+    ("ai", "gemini_min_interval_sec", "Seconds between AI calls", "number", "4.5", "Keeps you under the free tier's per-minute limit.", None),
+    ("ai", "max_jobs_to_score_per_run", "Jobs scored per scout run", "number", "30", "Scored 10 per AI call.", None),
+    ("ai", "jobs_to_prepare_per_run", "Applications prepared per run", "number", "2", "Each one = 2 AI calls + 1 search.", None),
+    # ---------------- email ----------------
+    ("email", "your_name", "Your name", "text", "", "Used in emails, signature and file names.", None),
+    ("email", "your_email", "Your email", "text", "", "The mailbox that sends and receives.", None),
+    ("email", "smtp_password", "Email app password", "password", "",
+     "Gmail: turn on 2-Step Verification, then create one at myaccount.google.com/apppasswords. Never your normal password.", None),
+    ("email", "smtp_host", "SMTP host", "text", "smtp.gmail.com", "", None),
+    ("email", "smtp_port", "SMTP port", "number", "465", "465 (SSL) or 587 (STARTTLS).", None),
+    ("email", "imap_host", "IMAP host", "text", "imap.gmail.com", "Used to detect replies and bounces.", None),
+    ("email", "imap_port", "IMAP port", "number", "993", "", None),
+    ("email", "signature", "Signature", "textarea", "", "Added under every email (name, phone, LinkedIn, portfolio).", None),
+    ("email", "calendar_link", "Booking link", "text", "", "Optional Cal.com / Calendly link offered in the ask.", None),
+    ("email", "alert_email", "Send alerts + daily digest to", "text", "", "Blank = your email.", None),
+    # ---------------- sending ----------------
+    ("sending", "require_approval", "Require my approval before sending", "bool", "1", "Strongly recommended for the first weeks.", None),
+    ("sending", "daily_send_limit", "Max emails per day", "number", "15", "Keep a normal Gmail at 20 or less.", None),
+    ("sending", "sends_per_hour", "Max emails per hour", "number", "3", "", None),
+    ("sending", "send_window_start", "Earliest send time (recipient's clock)", "text", "08:00", "", None),
+    ("sending", "send_window_end", "Latest send time (recipient's clock)", "text", "17:00", "", None),
+    ("sending", "send_days", "Send days (recipient's calendar)", "text", "Mon,Tue,Wed,Thu,Fri", "", None),
+    ("sending", "followup_gap_days", "Days before each follow-up", "number", "4", "", None),
+    ("sending", "max_followups", "Follow-ups per contact", "number", "2", "0 turns follow-ups off.", None),
+    # ---------------- schedule ----------------
+    ("schedule", "autopilot_enabled", "Autopilot on", "bool", "0", "Runs the steps below on schedule. Off = only the Run buttons work.", None),
+    ("schedule", "user_timezone", "Your timezone", "text", _default_tz(), "IANA name, e.g. Asia/Kolkata, Europe/London.", None),
+    ("schedule", "scout_hours", "Find jobs at (hours)", "text", "8,13", "Your local hours, comma separated.", None),
+    ("schedule", "prepare_hours", "Prepare applications at (hours)", "text", "9-17", "Range or list. Runs at :15.", None),
+    ("schedule", "track_hours", "Check replies at (hours)", "text", "8,12,16", "Runs at :30. The first one also sends the daily digest.", None),
+    ("schedule", "daily_digest", "Email me a daily digest", "bool", "1", "", None),
+]
+
+GROUPS = {
+    "targets": "What you're looking for",
+    "ai": "AI (Google Gemini)",
+    "email": "Email account",
+    "sending": "Sending rules",
+    "schedule": "Schedule",
+}
+
+_BY_KEY = {s[1]: s for s in SPEC}
+SECRET_KEYS = {s[1] for s in SPEC if s[3] == "password"}
+
+
+def spec_for(group: str):
+    return [dict(key=s[1], label=s[2], type=s[3], default=s[4], help=s[5], options=s[6]) for s in SPEC if s[0] == group]
+
+
+def get_all() -> dict:
+    vals = {s[1]: s[4] for s in SPEC}
+    for r in db.query("SELECT key, value FROM settings"):
+        vals[r["key"]] = r["value"] if r["value"] is not None else ""
+    return vals
+
+
+def get(key: str, default=None):
+    r = db.one("SELECT value FROM settings WHERE key = ?", (key,))
+    if r is not None:
+        return r["value"]
+    return _BY_KEY[key][4] if key in _BY_KEY else default
+
+
+def set_many(values: dict) -> None:
+    for k, v in values.items():
+        db.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                   (k, "" if v is None else str(v)))
+
+
+def num(S: dict, key: str, default: float = 0.0) -> float:
+    try:
+        return float(str(S.get(key, "")).strip())
+    except ValueError:
+        return default
+
+
+def flag(S: dict, key: str) -> bool:
+    return str(S.get(key, "")).strip().lower() in ("1", "true", "yes", "on")
+
+
+def words(S: dict, key: str) -> list[str]:
+    return [w.strip().lower() for w in str(S.get(key, "")).replace("\n", ",").split(",") if w.strip()]
+
+
+def get_json(key: str, default=None):
+    v = get(key)
+    try:
+        return json.loads(v) if v else default
+    except (TypeError, ValueError):
+        return default
+
+
+def set_json(key: str, value) -> None:
+    set_many({key: json.dumps(value)})

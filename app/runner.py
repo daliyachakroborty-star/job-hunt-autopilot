@@ -1,0 +1,70 @@
+"""Runs pipeline steps (manually or on schedule) without overlap, and logs every outcome."""
+import threading
+import traceback
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from . import db, prepare, scout, sender, settings, tracker
+from .util import StepError, parse_hours, tz_or_utc
+
+STEPS = {"scout": scout.run, "prepare": prepare.run, "send": sender.run, "track": tracker.run}
+LABELS = {"scout": "Find jobs", "prepare": "Prepare applications", "send": "Send emails", "track": "Check replies"}
+_locks = {k: threading.Lock() for k in STEPS}
+_sched: BackgroundScheduler | None = None
+
+
+def run_step(step: str, manual: bool = False) -> str:
+    lock = _locks[step]
+    if not lock.acquire(blocking=False):
+        return f"{LABELS[step]} is already running."
+    try:
+        msg = STEPS[step](manual=manual)
+        db.log(step, msg)
+        return msg
+    except StepError as e:
+        db.log(step, f"Needs setup: {e}")
+        return str(e)
+    except Exception as e:  # never crash the scheduler
+        db.log(step, f"Error: {e}\n{traceback.format_exc()[-800:]}")
+        return f"Error: {e}"
+    finally:
+        lock.release()
+
+
+def run_in_background(step: str) -> None:
+    threading.Thread(target=run_step, args=(step, True), daemon=True).start()
+
+
+def _hours(spec: str, fallback: str) -> str:
+    h = parse_hours(spec) or parse_hours(fallback)
+    return ",".join(str(x) for x in h)
+
+
+def reschedule() -> None:
+    if not _sched:
+        return
+    _sched.remove_all_jobs()
+    S = settings.get_all()
+    if not settings.flag(S, "autopilot_enabled"):
+        return
+    tz = tz_or_utc(S.get("user_timezone"))
+    _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("scout_hours"), "8,13"), minute=0, timezone=tz), args=["scout"], id="scout")
+    _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("prepare_hours"), "9-17"), minute=15, timezone=tz), args=["prepare"], id="prepare")
+    _sched.add_job(run_step, CronTrigger(minute=5), args=["send"], id="send")  # every hour; recipient windows decide
+    _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("track_hours"), "8,12,16"), minute=30, timezone=tz), args=["track"], id="track")
+
+
+def start() -> None:
+    global _sched
+    if _sched:
+        return
+    _sched = BackgroundScheduler(job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 1800})
+    _sched.start()
+    reschedule()
+
+
+def next_runs() -> dict:
+    if not _sched:
+        return {}
+    return {j.id: j.next_run_time for j in _sched.get_jobs()}

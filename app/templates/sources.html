@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Job sources</h1>
+<div class="card">
+  <p class="muted">Free sources only. Use <b>rss</b> for any RSS/Atom feed, including <b>Google Alerts</b>. That's how you cover LinkedIn, Naukri,
+  Indeed and local boards: create an alert such as <code>site:linkedin.com/jobs "people operations" India</code>, choose "Deliver to: RSS feed",
+  and paste the link here. Use <b>lever / greenhouse / ashby</b> for your dream companies' own job boards.
+  Run hours are your local hours (blank = every scout run).</p>
+  <table style="table-layout:fixed">
+    <colgroup><col style="width:44px"><col style="width:24%"><col style="width:120px"><col><col style="width:90px"><col style="width:190px"></colgroup>
+    <tr><th>On</th><th>Name</th><th>Type</th><th>URL</th><th>Run hours</th><th></th></tr>
+    {% for s in rows %}
+    {% set fid = "src" ~ s.id %}
+    <tr>
+      <td><input form="{{ fid }}" type="checkbox" name="active" value="1" {{ "checked" if s.active }}></td>
+      <td><input form="{{ fid }}" type="text" name="name" value="{{ s.name }}"><div class="help">{{ s.notes }}</div></td>
+      <td><select form="{{ fid }}" name="type">{% for t in types %}<option {{ "selected" if t == s.type }}>{{ t }}</option>{% endfor %}</select></td>
+      <td><input form="{{ fid }}" type="text" name="url" value="{{ s.url }}" placeholder="https://..."></td>
+      <td><input form="{{ fid }}" type="text" name="run_hours" value="{{ s.run_hours }}" placeholder="8,13"></td>
+      <td style="white-space:nowrap">
+        <form id="{{ fid }}" method="post" action="/sources/{{ s.id }}/save" class="inline">
+          <button>Save</button>
+          <button class="ghost" formaction="/sources/{{ s.id }}/test">Test</button>
+          <button class="bad" formaction="/sources/{{ s.id }}/delete" title="Delete" onclick="return confirm('Delete this source?')">✕</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+<div class="card">
+  <h2>Add a source</h2>
+  <form method="post" action="/sources/add">
+    <div class="grid">
+      <div><label>Name</label><input type="text" name="name" required></div>
+      <div><label>Type</label><select name="type">{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></div>
+      <div style="grid-column: span 2"><label>URL</label><input type="text" name="url" required placeholder="https://..."></div>
+      <div><label>Run hours</label><input type="text" name="run_hours" placeholder="8,13"></div>
+    </div>
+    <div style="margin-top:12px"><button>Add</button></div>
+  </form>
+</div>
+{% endblock %}

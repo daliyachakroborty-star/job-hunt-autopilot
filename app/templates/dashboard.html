@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Dashboard</h1>
+<div class="two">
+  <div>
+    <div class="card">
+      <h2>Pipeline</h2>
+      <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));">
+        {% for s in ["Qualified", "Ready for review", "Sent", "Replied"] %}
+        <a class="card" style="margin:0" href="/jobs?status={{ s|urlencode }}">
+          <div class="muted">{{ s }}</div><div class="stat">{{ counts.get(s, 0) }}</div></a>
+        {% endfor %}
+      </div>
+      <p class="muted" style="margin-top:12px">
+        {% for s in statuses if counts.get(s) and s not in ["Qualified", "Ready for review", "Sent", "Replied"] %}
+          <a href="/jobs?status={{ s|urlencode }}">{{ s }}: {{ counts[s] }}</a>{% if not loop.last %} · {% endif %}
+        {% endfor %}
+      </p>
+    </div>
+    <div class="card">
+      <h2>Run a step now</h2>
+      <div class="row">
+        {% for key, label in steps.items() %}
+        <form class="inline" method="post" action="/run/{{ key }}"><button class="{{ 'ghost' if not loop.first }}">{{ label }}</button></form>
+        {% endfor %}
+      </div>
+      <p class="muted">Autopilot: <b>{{ "ON" if S.autopilot_enabled == "1" else "OFF" }}</b>
+        {% if next_runs %} · next: {% for k, t in next_runs.items() %}{{ k }} {{ t.strftime("%a %H:%M") if t else "-" }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+      </p>
+    </div>
+    <div class="card">
+      <h2>Activity</h2>
+      <table class="events">
+        {% for e in events %}
+        <tr><td class="muted" style="white-space:nowrap">{{ e.at[5:16].replace("T", " ") }} UTC</td><td><span class="pill">{{ e.kind }}</span></td>
+            <td>{% if e.job_id %}<a href="/jobs/{{ e.job_id }}">{{ e.message }}</a>{% else %}<span style="white-space:pre-wrap">{{ e.message }}</span>{% endif %}</td></tr>
+        {% else %}<tr><td class="muted">Nothing yet. Finish the setup, then click "Find jobs".</td></tr>{% endfor %}
+      </table>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Setup</h2>
+      <ul class="check">
+        {% for label, done, url in checklist %}
+        <li>{% if done %}<span class="ok">✓</span>{% else %}<span class="todo">○</span>{% endif %} <a href="{{ url }}">{{ label }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="card">
+      <h2>How it works</h2>
+      <ol class="muted" style="padding-left:18px">
+        <li><b>Find jobs</b>: reads free job feeds, drops wrong titles, countries and pay, and has the AI score the rest against your resume and targets.</li>
+        <li><b>Prepare</b>: finds the hiring contact, researches the company, writes the email, follow-ups and cover letter, and makes a tailored resume PDF.</li>
+        <li><b>You approve</b> drafts on the Jobs page.</li>
+        <li><b>Send</b>: emails go out only during the recipient's working hours, within your daily limits.</li>
+        <li><b>Check replies</b>: replies and bounces are detected, follow-ups are queued, and you get alerts and a daily digest.</li>
+      </ol>
+    </div>
+  </div>
+</div>
+{% endblock %}

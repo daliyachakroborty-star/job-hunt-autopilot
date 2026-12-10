@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ title }}</h1>
+{% if ctc_note %}<div class="flash">{{ ctc_note }}</div>{% endif %}
+{% for key, gtitle, fields in groups %}
+<div class="card" id="{{ key }}">
+  <h2>{{ gtitle }}</h2>
+  <form method="post" action="/settings/{{ key }}">
+    <div class="grid">
+    {% for f in fields %}
+      <div style="{{ 'grid-column: 1 / -1' if f.type == 'textarea' }}">
+        {% if f.type == "bool" %}
+          <label><input type="checkbox" name="{{ f.key }}" value="1" {{ "checked" if S[f.key] == "1" }}> {{ f.label }}</label>
+        {% else %}
+          <label for="{{ f.key }}">{{ f.label }}</label>
+          {% if f.type == "textarea" %}
+            <textarea id="{{ f.key }}" name="{{ f.key }}">{{ S[f.key] }}</textarea>
+          {% elif f.type == "select" %}
+            <select id="{{ f.key }}" name="{{ f.key }}">{% for o in f.options %}<option {{ "selected" if S[f.key] == o }}>{{ o }}</option>{% endfor %}</select>
+          {% elif f.type == "password" %}
+            <input type="password" id="{{ f.key }}" name="{{ f.key }}" autocomplete="off" placeholder="{{ 'saved (leave blank to keep)' if S[f.key] else '' }}">
+          {% else %}
+            <input type="{{ 'number' if f.type == 'number' else 'text' }}" step="any" id="{{ f.key }}" name="{{ f.key }}" value="{{ S[f.key] }}">
+          {% endif %}
+        {% endif %}
+        {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+    <div class="row" style="margin-top:14px"><button>Save</button>
+      {% if key == "ai" %}<button class="ghost" formaction="/settings-test/gemini">Test Gemini</button>{% endif %}
+      {% if key == "email" %}<button class="ghost" formaction="/settings-test/email">Send test email</button>{% endif %}
+    </div>
+    {% if key in ("ai", "email") %}<p class="help">Save first, then test.</p>{% endif %}
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

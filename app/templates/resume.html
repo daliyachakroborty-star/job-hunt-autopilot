@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Your resume</h1>
+<div class="card">
+  <h2>Upload</h2>
+  <form method="post" action="/resume/upload" enctype="multipart/form-data" class="row">
+    <input type="file" name="file" accept=".pdf,.docx,.txt,.md" required>
+    <button>Upload and read</button>
+  </form>
+  <p class="help">PDF (text-based, not scanned), DOCX or TXT. The AI turns it into structured data; it never adds facts.
+     Every tailored resume and email is built only from what's here, plus the "Extra true facts" on the Targets page.</p>
+  {% if prof %}<p class="muted">Current file: {{ prof.resume_filename }} · updated {{ prof.updated_at[:16].replace("T", " ") }} UTC</p>{% endif %}
+</div>
+{% if prof %}
+<div class="two">
+  <div class="card">
+    <h2>Structured resume (editable)</h2>
+    {% if not prof.data %}<p class="flash">The text was saved but not structured yet. Add your Gemini key, then click "Re-read with AI".</p>{% endif %}
+    <form method="post" action="/resume/json">
+      <textarea class="code" name="data">{{ data_json }}</textarea>
+      <div class="row" style="margin-top:10px"><button>Save changes</button>
+        <a class="btn ghost" href="/resume/preview.pdf" target="_blank">Preview resume PDF</a></div>
+    </form>
+    <form method="post" action="/resume/restructure" style="margin-top:10px"><button class="ghost">Re-read with AI</button></form>
+  </div>
+  <div class="card">
+    <h2>What the AI sees</h2>
+    {% if prof.data %}
+      <p><b>{{ prof.data.name }}</b><br><span class="muted">{{ prof.data.headline }}</span></p>
+      <p class="muted">{{ prof.data.summary }}</p>
+      <p><b>{{ (prof.data.experience or [])|length }}</b> roles · <b>{{ (prof.data.skills or [])|length }}</b> skills ·
+         <b>{{ (prof.data.education or [])|length }}</b> education entries</p>
+      {% for e in prof.data.experience or [] %}<div class="muted">[{{ loop.index }}] {{ e.title }} at {{ e.company }} ({{ e.start }} - {{ e.end }})</div>{% endfor %}
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

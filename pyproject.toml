@@ -1,0 +1,17 @@
+[project]
+name = "job-hunt-autopilot"
+version = "0.1.0"
+description = "Self-hosted job search assistant: resume-aware job scoring, tailored resumes and timezone-aware outreach."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E731", "E501"]  # long lines are mostly prompts and data tables

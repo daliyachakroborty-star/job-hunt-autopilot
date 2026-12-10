@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ j.title }} · {{ j.company }}{% endblock %}
+{% block body %}
+<p><a href="/jobs">← Jobs</a></p>
+<h1>{{ j.title }} <span class="muted">at {{ j.company }}</span></h1>
+<div class="row" style="margin-bottom:14px">
+  <span class="pill {{ (j.status or '').split(' ')[0] }}">{{ j.status }}</span>
+  <span class="muted">Fit <b>{{ j.fit_score }}</b> · {{ j.location }}{% if j.pay %} · {{ j.pay }}{% endif %} · their time now: {{ their_time }}</span>
+  {% if j.job_url %}<a class="btn ghost" href="{{ j.job_url }}" target="_blank" rel="noopener">Job post ↗</a>{% endif %}
+  {% if j.resume_pdf %}<a class="btn ghost" href="/jobs/{{ j.id }}/resume.pdf" target="_blank">Tailored resume PDF</a>{% endif %}
+</div>
+<div class="two">
+<div>
+  <form method="post" action="/jobs/{{ j.id }}/save" class="card">
+    <h2>Outreach</h2>
+    <div class="grid">
+      <div><label>Contact name</label><input type="text" name="contact_name" value="{{ j.contact_name or '' }}"></div>
+      <div><label>Contact title</label><input type="text" name="contact_title" value="{{ j.contact_title or '' }}"></div>
+      <div><label>Contact email</label><input type="text" name="contact_email" value="{{ j.contact_email or '' }}">
+        <div class="help">Confidence: {{ j.email_confidence or "-" }}{% if j.email_confidence == "pattern" %} (a guess from the company's email format; may bounce){% endif %}</div></div>
+      <div><label>Recipient timezone</label><input type="text" name="recipient_timezone" value="{{ j.recipient_timezone or '' }}"></div>
+    </div>
+    {% if j.contact_linkedin %}<p class="muted">LinkedIn: <a href="{{ j.contact_linkedin }}" target="_blank" rel="noopener">{{ j.contact_linkedin }}</a></p>{% endif %}
+    <input type="hidden" name="contact_linkedin" value="{{ j.contact_linkedin or '' }}">
+    <label>Subject</label><input type="text" name="email_subject" value="{{ j.email_subject or '' }}">
+    <label>Email</label><textarea class="big" name="email_body">{{ j.email_body or '' }}</textarea>
+    <div class="help">Your signature is added automatically. {% if j.resume_pdf %}The tailored resume is attached.{% endif %}</div>
+    <label>Follow-up 1</label><textarea name="followup_1">{{ j.followup_1 or '' }}</textarea>
+    <label>Follow-up 2</label><textarea name="followup_2">{{ j.followup_2 or '' }}</textarea>
+    {% if j.status == "Follow-up ready" %}<label>Next follow-up (queued)</label><textarea name="followup_body">{{ j.followup_body or '' }}</textarea>{% endif %}
+    <label>Status</label>
+    <select name="status">{% for s in statuses %}<option {{ "selected" if s == j.status }}>{{ s }}</option>{% endfor %}</select>
+    <div class="row" style="margin-top:14px">
+      <button class="ghost">Save</button>
+      {% if j.status in ["Ready for review", "No contact found", "Bounced"] %}
+        <button class="good" formaction="/jobs/{{ j.id }}/approve">Save &amp; approve for sending</button>
+      {% endif %}
+      <button class="bad" formaction="/jobs/{{ j.id }}/skip">Skip</button>
+    </div>
+    {% if j.approved == "1" and j.status == "Ready for review" %}<p class="ok">Approved: it goes out in the recipient's next working window.</p>
+    {% elif not need_ok and j.status == "Ready for review" %}<p class="muted">Approval is off: this goes out automatically.</p>{% endif %}
+  </form>
+</div>
+<div>
+  <div class="card">
+    <h2>Why it fits</h2>
+    <p>{{ j.why_fit }}</p><p class="muted"><b>Gaps:</b> {{ j.gaps }}</p>
+    {% if j.notes %}<p class="muted"><b>Notes:</b> {{ j.notes }}</p>{% endif %}
+    <div class="row">
+      {% if j.status in ["Qualified", "Low fit", "AI error", "No contact found", "Skipped"] %}
+      <form class="inline" method="post" action="/jobs/{{ j.id }}/prepare"><button class="ghost">{{ "Prepare now" if not j.email_body else "Re-prepare" }}</button></form>
+      {% endif %}
+      {% if j.applied != "1" %}<form class="inline" method="post" action="/jobs/{{ j.id }}/applied"><button class="ghost">I applied on the portal</button></form>
+      {% else %}<span class="ok">Applied on portal ✓</span>{% endif %}
+    </div>
+  </div>
+  {% if j.problem or j.research %}
+  <div class="card"><h2>Research</h2>
+    <pre class="box">{{ j.research }}</pre>
+    <p><b>Problem:</b> {{ j.problem }}</p><p><b>Solution:</b> {{ j.solution }}</p><p><b>90-day goal:</b> {{ j.smart_goal }}</p></div>
+  {% endif %}
+  {% if j.linkedin_note %}<div class="card"><h2>LinkedIn note</h2><pre class="box">{{ j.linkedin_note }}</pre></div>{% endif %}
+  {% if j.cover_letter %}<div class="card"><h2>Cover letter (for portals)</h2><pre class="box">{{ j.cover_letter }}</pre>
+    {% if j.apply_url %}<a class="btn ghost" href="{{ j.apply_url }}" target="_blank" rel="noopener">Apply link ↗</a>{% endif %}</div>{% endif %}
+  {% if j.reply_snippet %}<div class="card"><h2>Their reply</h2><pre class="box">{{ j.reply_snippet }}</pre></div>{% endif %}
+  <div class="card"><h2>Job description</h2><pre class="box" style="max-height:360px;overflow:auto">{{ j.description }}</pre></div>
+  {% if events %}<div class="card"><h2>History</h2><table class="events">{% for e in events %}<tr><td class="muted">{{ e.at[:16].replace("T", " ") }}</td><td>{{ e.message }}</td></tr>{% endfor %}</table></div>{% endif %}
+</div>
+</div>
+{% endblock %}

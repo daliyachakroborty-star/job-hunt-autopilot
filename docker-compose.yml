@@ -1,0 +1,10 @@
+services:
+  autopilot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Only reachable from this computer. To open it to your network/server, change to "8000:8000" AND set APP_PASSWORD.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data

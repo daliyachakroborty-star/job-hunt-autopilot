@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Jobs</h1>
+<div class="tabs">
+  {% set main = ["Ready for review", "Qualified", "No contact found", "Sent", "Follow-up ready", "Replied"] %}
+  {% for s in main %}<a href="/jobs?status={{ s|urlencode }}" class="{{ 'on' if s == status }}">{{ s }} ({{ counts.get(s, 0) }})</a>{% endfor %}
+  {% for s in statuses if s not in main and (counts.get(s) or s == status) %}<a href="/jobs?status={{ s|urlencode }}" class="{{ 'on' if s == status }}">{{ s }} ({{ counts.get(s, 0) }})</a>{% endfor %}
+  <a href="/jobs?status=All" class="{{ 'on' if status == 'All' }}">All</a>
+</div>
+<form class="row" method="get" action="/jobs" style="margin:6px 0 14px">
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search title or company" style="max-width:320px">
+  <button class="ghost">Search</button>
+</form>
+<div class="card" style="padding:0">
+<table>
+  <tr><th>Fit</th><th>Role</th><th>Location</th><th>Pay</th><th>Contact</th><th>Status</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><b>{{ r.fit_score }}</b></td>
+    <td><a href="/jobs/{{ r.id }}"><b>{{ r.title }}</b></a><br><span class="muted">{{ r.company }} · {{ r.source }}</span></td>
+    <td class="muted">{{ r.location }}{% if r.remote == "1" %} <span class="pill">remote</span>{% endif %}</td>
+    <td class="muted">{{ r.pay }}</td>
+    <td class="muted">{{ r.contact_name or "" }}{% if r.contact_email %}<br>{{ r.contact_email }}{% endif %}</td>
+    <td><span class="pill {{ (r.status or '').split(' ')[0] }}">{{ r.status }}</span>{% if r.approved == "1" and r.status == "Ready for review" %} <span class="pill Qualified">approved</span>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted" style="padding:20px">No jobs here yet.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}
