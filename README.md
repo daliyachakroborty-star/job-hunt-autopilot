@@ -1,4 +1,4 @@
-# Job Hunt Autopilot
+﻿# Job Hunt Autopilot
 
 A free, self-hosted job search assistant. Upload your resume, say which roles you want and the lowest pay you'll accept, and it:
 
@@ -24,7 +24,7 @@ You need a **Gemini API key** (free at <https://aistudio.google.com/apikey>). Se
 Needs Python 3.10+ ([download](https://www.python.org/downloads/), tick "Add to PATH" on Windows).
 
 ```bash
-git clone https://github.com/<you>/job-hunt-autopilot.git
+git clone https://github.com/daliyachakroborty-star/job-hunt-autopilot.git
 cd job-hunt-autopilot
 .\start.ps1      # Windows PowerShell
 ./start.sh       # macOS / Linux
@@ -37,7 +37,7 @@ The first run sets everything up, then opens <http://localhost:8000>. Run the sa
 ### Option B: Docker
 
 ```bash
-git clone https://github.com/<you>/job-hunt-autopilot.git
+git clone https://github.com/daliyachakroborty-star/job-hunt-autopilot.git
 cd job-hunt-autopilot
 cp .env.example .env        # set TZ, and APP_PASSWORD if others can reach the machine
 docker compose up -d
@@ -48,7 +48,7 @@ Then open <http://localhost:8000>.
 ### Option C: manual Python
 
 ```bash
-git clone https://github.com/<you>/job-hunt-autopilot.git
+git clone https://github.com/daliyachakroborty-star/job-hunt-autopilot.git
 cd job-hunt-autopilot
 python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
@@ -66,16 +66,16 @@ The dashboard shows a checklist. Work through it top to bottom:
 |---|---|---|
 | 1 | **Resume** | Upload a PDF or DOCX. Gemini turns it into structured data that you can check and correct. |
 | 2 | **Targets** | Roles (one per line), minimum CTC + currency + period, work modes, countries you can legally work in, companies to skip. |
-| 3 | **Settings → AI** | Paste your Gemini key and click **Test**. |
-| 4 | **Settings → Email** | Your name, Gmail address and App Password, then click **Test**. |
+| 3 | **Settings â†’ AI** | Paste your Gemini key and click **Test**. |
+| 4 | **Settings â†’ Email** | Your name, Gmail address and App Password, then click **Test**. |
 | 5 | **Sources** | Five free feeds are on by default. Add Google Alerts and company boards (see below). |
 | 6 | **Dashboard** | Click **Find jobs**, then **Prepare**. Review a job, edit anything, and click **Approve**. |
-| 7 | **Settings → Schedule** | When you trust it, turn on **Autopilot** to run every step on a timer. |
+| 7 | **Settings â†’ Schedule** | When you trust it, turn on **Autopilot** to run every step on a timer. |
 
 ### How the CTC filter works
 
-- Your minimum is converted to a yearly amount in your currency. Supported formats are lakhs per year, per year and per month, for example `14` + `INR` + `lakhs_per_year` = ₹14 LPA.
-- Salary text on each job is read in code: "₹10-15 LPA", "$90k–$120k", "€4,000/month", "$40/hr" and so on. Foreign currencies are converted with daily exchange rates (cached, with a built-in fallback).
+- Your minimum is converted to a yearly amount in your currency. Supported formats are lakhs per year, per year and per month, for example `14` + `INR` + `lakhs_per_year` = â‚¹14 LPA.
+- Salary text on each job is read in code: "â‚¹10-15 LPA", "$90kâ€“$120k", "â‚¬4,000/month", "$40/hr" and so on. Foreign currencies are converted with daily exchange rates (cached, with a built-in fallback).
 - A job is **dropped before scoring** if its top listed pay is below 90% of your minimum.
 - Jobs that list no salary are scored anyway. Gemini estimates a range, and a job whose estimate falls below your minimum is marked **Low fit** with the reason.
 
@@ -83,7 +83,7 @@ The dashboard shows a checklist. Work through it top to bottom:
 
 1. Turn on 2-Step Verification for your Google account.
 2. Go to <https://myaccount.google.com/apppasswords> and create a password called "Job Hunt Autopilot".
-3. Paste the 16-character code into **Settings → Email**. The app only uses it for SMTP (send) and IMAP (read replies).
+3. Paste the 16-character code into **Settings â†’ Email**. The app only uses it for SMTP (send) and IMAP (read replies).
 
 Other providers work too: change the SMTP/IMAP host and port.
 
@@ -96,17 +96,17 @@ Other providers work too: change the SMTP/IMAP host and port.
 ## Pipeline and statuses
 
 ```
-Find jobs ─► Qualified ─► Prepare ─► Ready for review ─► (you approve) ─► Sent ─► Follow-up ready ─► Follow-up 1 sent ─► …
-               │                       │                                     │
-               └► Low fit              └► No contact found (add one by hand)  ├► Replied   (you get an alert)
-                                                                             ├► Bounced
-                                                                             └► Closed - no reply
+Find jobs â”€â–º Qualified â”€â–º Prepare â”€â–º Ready for review â”€â–º (you approve) â”€â–º Sent â”€â–º Follow-up ready â”€â–º Follow-up 1 sent â”€â–º â€¦
+               â”‚                       â”‚                                     â”‚
+               â””â–º Low fit              â””â–º No contact found (add one by hand)  â”œâ–º Replied   (you get an alert)
+                                                                             â”œâ–º Bounced
+                                                                             â””â–º Closed - no reply
 ```
 
 | Step | Default schedule (your timezone) | Does |
 |---|---|---|
-| Scout | 08:00, 13:00 | fetch → filter → score in batches |
-| Prepare | hourly 09–17 | research company, find a public contact, write and tailor |
+| Scout | 08:00, 13:00 | fetch â†’ filter â†’ score in batches |
+| Prepare | hourly 09â€“17 | research company, find a public contact, write and tailor |
 | Send | every hour at :05 | sends approved emails inside the recipient's window |
 | Track | 08:00, 12:00, 16:00 | reads replies/bounces, queues follow-ups, sends the digest |
 
