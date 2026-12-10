@@ -36,6 +36,18 @@ def run_in_background(step: str) -> None:
     threading.Thread(target=run_step, args=(step, True), daemon=True).start()
 
 
+def run_autopilot(manual: bool = True) -> str:
+    """Run all 4 stages end-to-end: search -> prepare (HR/founder + tailored PDF + mail) -> send -> track."""
+    parts = [f"{LABELS[step]}: {run_step(step, manual=manual)}" for step in ("scout", "prepare", "send", "track")]
+    summary = " | ".join(parts)
+    db.log("autopilot", summary)
+    return summary
+
+
+def run_autopilot_in_background() -> None:
+    threading.Thread(target=run_autopilot, args=(True,), daemon=True).start()
+
+
 def _hours(spec: str, fallback: str) -> str:
     h = parse_hours(spec) or parse_hours(fallback)
     return ",".join(str(x) for x in h)

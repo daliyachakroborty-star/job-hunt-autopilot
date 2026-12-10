@@ -1,0 +1,49 @@
+{
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "function": {
+          "functionId": "webapp",
+          "region": "asia-south1",
+          "pinTag": true
+        }
+      }
+    ]
+  },
+  "functions": [
+    {
+      "source": ".",
+      "codebase": "default",
+      "runtime": "python312",
+      "ignore": [
+        ".venv",
+        "venv",
+        "data",
+        "tests",
+        ".git",
+        ".idx",
+        ".github",
+        ".firebase",
+        "public",
+        "__pycache__",
+        "*.db",
+        ".env",
+        ".env.*",
+        ".pytest_cache",
+        ".ruff_cache",
+        "*.md",
+        "start.*",
+        "Dockerfile",
+        "docker-compose.yml",
+        ".dockerignore"
+      ]
+    }
+  ]
+}

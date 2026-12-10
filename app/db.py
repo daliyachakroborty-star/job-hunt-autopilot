@@ -4,7 +4,7 @@ import threading
 from contextlib import closing
 from datetime import datetime, timezone
 
-from . import config
+from . import config, storage
 
 _lock = threading.RLock()
 
@@ -51,6 +51,7 @@ def init() -> None:
     with _lock, closing(_connect()) as con:
         con.executescript(SCHEMA)
         con.commit()
+    storage.mark_db_dirty()
 
 
 def query(sql: str, params=()) -> list[dict]:
@@ -67,6 +68,7 @@ def execute(sql: str, params=()) -> int:
     with _lock, closing(_connect()) as con:
         cur = con.execute(sql, params)
         con.commit()
+        storage.mark_db_dirty()
         return cur.lastrowid
 
 

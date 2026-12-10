@@ -124,6 +124,9 @@ def test_classify_messages():
     bounce = mailer.classify_messages([_msg("Mail Delivery Subsystem <mailer-daemon@googlemail.com>", "Delivery Status Notification",
                                             "Address not found: sam@acme.com")], "sam@acme.com")
     assert bounce["kind"] == "bounce"
+    subj_bounce = mailer.classify_messages([_msg("notifications@relay.test", "Undeliverable: Hi",
+                                                 "Address not found for sam@acme.com")], "sam@acme.com")
+    assert subj_bounce["kind"] == "bounce"
 
 
 def test_next_status():
@@ -133,8 +136,56 @@ def test_next_status():
     j = dict(status="Sent", last_sent_at=old, followups_sent="0", followup_1="f1", followup_2="f2")
     assert tracker.next_status(j, {"kind": "reply", "snippet": "yes"}, S, now)["status"] == "Replied"
     assert tracker.next_status(j, None, S, now) == {"status": "Follow-up ready", "followup_body": "f1"}
-    assert tracker.next_status({**j, "followups_sent": "2", "status": "Follow-up 2 sent"}, None, S, now)["status"] == "Closed - no reply"
+    closed = tracker.next_status({**j, "followups_sent": "2", "status": "Follow-up 2 sent", "notes": "prev"}, None, S, now)
+    assert closed["status"] == "Closed - no reply" and closed["notes"] == "prev · Closed: no reply after 2 follow-ups"
     assert tracker.next_status({**j, "last_sent_at": now.isoformat()}, None, S, now) is None
+
+
+def test_digest_and_tracker_run(monkeypatch):
+    settings.set_many(dict(your_email="me@example.com", smtp_password="x", user_timezone="Asia/Kolkata", daily_digest="1", imap_host="imap.gmail.com"))
+    db.insert_job(dict(id="D1", title="HRBP", company="Acme", status="Ready for review", approve="", approved="0",
+                       fit_score="88", email_confidence="pattern", notes="guessed pattern"))
+    db.insert_job(dict(id="S1", title="People Lead", company="Beta", status="Sent", contact_email="hr@beta.com",
+                       sent_at="2026-12-01T05:00:00+00:00", last_sent_at="2026-12-01T05:00:00+00:00", followups_sent="0"))
+    subj, body = tracker.digest_text(settings.get_all())
+    assert subj == "Job hunt today: 1 drafts to approve"
+    assert "Good morning! Here is your job hunt today." in body and "[guessed email]" in body
+
+    sent_msgs = []
+    monkeypatch.setattr(mailer, "imap_open", lambda S: object())
+    monkeypatch.setattr(mailer, "check_thread", lambda m, contact, since: {"kind": "reply", "from": "hr@beta.com", "snippet": "Let us chat"})
+    monkeypatch.setattr(mailer, "send", lambda S, msg: sent_msgs.append(msg))
+    monkeypatch.setattr(tracker, "local_now", lambda tz=None: datetime(2026, 12, 10, 8, 30))
+    tracker.run(manual=False)
+    assert len(sent_msgs) == 2
+    assert sent_msgs[0]["Subject"] == "Reply from Beta: People Lead"
+    assert "The robot has stopped follow-ups" in sent_msgs[0].get_content()
+    assert sent_msgs[1]["Subject"] == "Job hunt today: 1 drafts to approve"
+
+    sent_msgs.clear()
+    monkeypatch.setattr(tracker, "local_now", lambda tz=None: datetime(2026, 12, 10, 12, 30))
+    tracker.run(manual=False)
+    assert sent_msgs == []
+
+    # a second morning check the same day must not send a second digest
+    monkeypatch.setattr(tracker, "local_now", lambda tz=None: datetime(2026, 12, 10, 9, 30))
+    tracker.run(manual=False)
+    assert sent_msgs == []
+
+
+def test_digest_once_per_day(monkeypatch):
+    from app.util import tz_or_utc
+    settings.set_many(dict(user_timezone="Asia/Kolkata", daily_digest="1"))
+    S = settings.get_all()
+    tz = tz_or_utc("Asia/Kolkata")
+    monkeypatch.setattr(tracker, "local_now", lambda t=None: datetime(2026, 12, 10, 5, 0, tzinfo=tz))
+    assert not tracker._digest_due(S)                           # too early
+    monkeypatch.setattr(tracker, "local_now", lambda t=None: datetime(2026, 12, 10, 16, 30, tzinfo=tz))
+    assert tracker._digest_due(S)                               # first check of the day, even in the afternoon
+    db.log("digest", "x")
+    assert not tracker._digest_due(S)
+    monkeypatch.setattr(tracker, "local_now", lambda t=None: datetime(2099, 1, 1, 8, 0, tzinfo=tz))
+    assert tracker._digest_due(S)                               # a new day
 
 
 # ------------------------------------------------------------------ resume
@@ -163,3 +214,29 @@ def test_parse_json_loose():
     assert gemini.parse_json_loose('Sure!\n```json\n{"a": 1}\n```') == {"a": 1}
     assert gemini.parse_json_loose('[{"id": "x"}] trailing') == [{"id": "x"}]
     assert gemini.parse_json_loose("nope") is None
+
+
+def test_prepare_prefers_verified_founder_over_generic_careers(monkeypatch):
+    from app import prepare
+
+    resume.save_profile("cv.pdf", "text", SAMPLE_RESUME)
+    settings.set_many(dict(gemini_api_key="k", target_roles="People Operations", your_name="Asha Rao"))
+    db.insert_job(dict(id="P1", title="People Lead", company="Acme", status="Qualified",
+                       description="Apply or email careers@acme.com for details.", company_domain="acme.com"))
+    monkeypatch.setattr(prepare, "find_contact", lambda j: {
+        "contact_name": "Ria Sen", "contact_title": "Co-founder", "contact_email": "ria@acme.com",
+        "email_confidence": "verified", "company_domain": "acme.com", "_sources": [],
+    })
+    monkeypatch.setattr(prepare, "research", lambda j: ("", ""))
+    monkeypatch.setattr(prepare, "write_package", lambda S, prof, j, home, news: {
+        "headline": "People Lead", "summary": "Summary", "skills": ["HR"],
+        "experience_bullets": [{"index": 1, "bullets": ["Built ops"]}],
+        "research": "r", "problem": "p", "solution": "s", "smart_goal": "g",
+        "email_subject": "Subj", "email_body": "Hi Ria", "linkedin_note": "Hi",
+        "followup_1": "f1", "followup_2": "f2", "cover_letter": "cl",
+    })
+    out = prepare.run(manual=True, job_ids=["P1"])
+    assert "Ready for review" in out
+    j = db.get_job("P1")
+    assert j["contact_email"] == "ria@acme.com" and j["email_confidence"] == "verified"
+    assert (config.resume_dir() / j["resume_pdf"]).exists()

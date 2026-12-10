@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fpdf import FPDF
 
-from . import db, gemini
+from . import config, db, gemini, storage
 from .gemini import S_STR, S_STRS, arr, obj
 
 RESUME_SCHEMA = obj({
@@ -222,4 +222,6 @@ def render_pdf(data: dict, path: Path) -> Path:
         para(", ".join(data["languages"]))
     path.parent.mkdir(parents=True, exist_ok=True)
     pdf.output(str(path))
+    if path.parent == config.resume_dir() and path.name != "_base.pdf":
+        storage.mark_file_dirty(f"resumes/{path.name}")
     return path

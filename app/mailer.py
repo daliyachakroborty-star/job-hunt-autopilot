@@ -12,6 +12,7 @@ from .util import StepError
 
 AUTO_RE = re.compile(r"automatic reply|auto-?reply|autoreply|out of (the )?office", re.I)
 BOUNCE_FROM = re.compile(r"mailer-daemon|postmaster|mail delivery", re.I)
+BOUNCE_TEXT = re.compile(r"address not found|undeliverable|delivery status notification|failure notice|returned mail", re.I)
 
 
 def check_config(S: dict) -> None:
@@ -99,18 +100,18 @@ def classify_messages(msgs: list[email.message.Message], contact: str) -> dict |
     result = None
     for msg in msgs:
         frm, subj = str(msg.get("From", "")), str(msg.get("Subject", ""))
-        if BOUNCE_FROM.search(frm):
-            body = msg.as_string()
-            if contact.lower() in body.lower():
-                result = result or {"kind": "bounce", "snippet": _snippet(msg), "from": frm}
+        snip = _snippet(msg)
+        if BOUNCE_FROM.search(frm) or BOUNCE_TEXT.search(f"{subj} {snip}"):
+            if contact.lower() in msg.as_string().lower() or contact.lower() in snip.lower():
+                result = result or {"kind": "bounce", "snippet": snip, "from": frm}
             continue
         if contact.lower() not in frm.lower():
             continue
         if AUTO_RE.search(subj) or str(msg.get("Auto-Submitted", "no")).lower() not in ("no", ""):
             if not result:
-                result = {"kind": "auto", "snippet": _snippet(msg), "from": frm}
+                result = {"kind": "auto", "snippet": snip, "from": frm}
             continue
-        return {"kind": "reply", "snippet": _snippet(msg), "from": frm}
+        return {"kind": "reply", "snippet": snip, "from": frm}
     return result
 
 
@@ -118,5 +119,10 @@ def check_thread(m, contact: str, since: datetime) -> dict | None:
     d = since.strftime("%d-%b-%Y")
     _, a = m.search(None, "FROM", f'"{contact}"', "SINCE", d)
     _, b = m.search(None, "FROM", '"mailer-daemon"', "SINCE", d, "BODY", f'"{contact}"')
-    ids = (a[0].split() if a and a[0] else []) + (b[0].split() if b and b[0] else [])
+    _, c = m.search(None, "FROM", '"postmaster"', "SINCE", d, "BODY", f'"{contact}"')
+    ids = list(dict.fromkeys(
+        (a[0].split() if a and a[0] else [])
+        + (b[0].split() if b and b[0] else [])
+        + (c[0].split() if c and c[0] else [])
+    ))
     return classify_messages(_fetch(m, ids), contact) if ids else None

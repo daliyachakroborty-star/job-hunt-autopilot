@@ -51,4 +51,52 @@ def test_password(monkeypatch):
     monkeypatch.setenv("APP_PASSWORD", "pw")
     c = client()
     assert c.get("/").status_code == 401
+    assert c.get("/healthz").status_code == 200
     assert c.get("/", auth=("me", "pw")).status_code == 200
+
+
+def test_firebase_webapp_bridge(monkeypatch, tmp_path):
+    monkeypatch.setenv("AUTOPILOT_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    from firebase_functions import https_fn
+    from werkzeug.test import create_environ
+
+    import main as fb_main
+
+    req = https_fn.Request(create_environ(path="/", method="GET"))
+    resp = fb_main.webapp(req)
+    assert resp.status_code == 200
+    assert "Upload your resume" in resp.get_data(as_text=True)
+
+
+def test_cloud_requires_password(monkeypatch):
+    c = client()
+    monkeypatch.setenv("K_SERVICE", "webapp")
+    monkeypatch.delenv("APP_PASSWORD", raising=False)
+    r = c.get("/")
+    assert r.status_code == 503 and "APP_PASSWORD" in r.text
+    assert c.get("/healthz").status_code == 200
+    monkeypatch.setenv("APP_PASSWORD", "pw")
+    assert c.get("/").status_code == 401
+    assert c.get("/", auth=("me", "pw")).status_code == 200
+
+
+def test_autopilot_controls(monkeypatch):
+    from app import runner, settings
+
+    c = client()
+    assert "Run full autopilot now" in c.get("/").text
+    assert settings.flag(settings.get_all(), "require_approval")          # safe default: review first
+    assert not settings.flag(settings.get_all(), "autopilot_enabled")     # safe default: schedule off
+    c.post("/autopilot/toggle", data={"field": "require_approval"})
+    assert settings.get("require_approval") == "0"
+    c.post("/autopilot/toggle", data={"field": "require_approval"})
+    assert settings.get("require_approval") == "1"
+    r = c.post("/autopilot/toggle", data={"field": "gemini_api_key"}, follow_redirects=False)
+    assert r.status_code == 303 and "Invalid" in r.headers["location"]
+
+    ran = []
+    monkeypatch.setattr(runner, "run_step", lambda step, manual=False: ran.append(step) or "ok")
+    monkeypatch.setenv("AUTOPILOT_SYNC_RUN", "1")
+    r = c.post("/run/autopilot", follow_redirects=False)
+    assert r.status_code == 303 and ran == ["scout", "prepare", "send", "track"]

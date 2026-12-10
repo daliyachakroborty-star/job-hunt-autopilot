@@ -1,4 +1,4 @@
-﻿# Job Hunt Autopilot
+# Job Hunt Autopilot
 
 A free, self-hosted job search assistant. Upload your resume, say which roles you want and the lowest pay you'll accept, and it:
 
@@ -58,6 +58,34 @@ uvicorn app.main:app --port 8000
 
 Then open <http://localhost:8000>.
 
+### Option D: Firebase Hosting + Cloud Functions (live on `.web.app`)
+
+Deploys the web UI to **Firebase Hosting** (`https://<project>.web.app`), runs the FastAPI app + scheduled Autopilot jobs on **Firebase Cloud Functions v2 (Python 3.12)**, and persists the SQLite database and PDFs in **Firebase Storage**.
+
+1. Upgrade your Firebase project to the **Blaze (pay-as-you-go)** plan (required for Python Cloud Functions and outbound network calls; normal personal use fits well inside the monthly free tier).
+2. In the Firebase Console, enable **Storage** (click **Get started** once to provision the default bucket).
+3. Create `.env` with your timezone and password (never leave a public URL unprotected):
+   ```bash
+   cp .env.example .env
+   # Set TZ=Asia/Kolkata and APP_PASSWORD=choose-a-strong-password
+   ```
+4. Create the `venv/` directory expected by `firebase-tools` and deploy:
+   ```bash
+   firebase logout && firebase login          # sign in with your Google account
+   firebase use --add                           # select your Firebase project
+   python -m venv venv
+   ./venv/Scripts/python -m pip install -r requirements.txt   # or ./venv/bin/pip on macOS/Linux
+   firebase deploy
+   ```
+
+Good to know about the Firebase version:
+
+- **A password is required.** The app answers every page with an error until `APP_PASSWORD` is set in `.env`, because a `.web.app` URL is reachable by anyone.
+- **Fixed schedule (India time).** The cloud timers are set in `main.py`: find jobs 08:00 and 13:00, prepare hourly 09:15–17:15, send every hour at :05, check replies 08:30, 12:30 and 16:30. They only do anything while **Autopilot** is on. The Schedule settings in the UI apply to the self-hosted version only; change `main.py` and redeploy to move the cloud times.
+- **Built for one person.** Your data is one SQLite file copied to Firebase Storage after each change. If you edit something in the UI while a scheduled step is running, one of the two changes can be lost, so avoid editing at the top of the hour.
+- **Billing.** Blaze requires a card. Normal personal use stays inside the free monthly quota, but set a budget alert in Google Cloud to be safe.
+- Self-hosted users don't need any of this: the Firebase packages in `requirements.txt` are only loaded when deployed.
+
 ## First-run setup (about 10 minutes)
 
 The dashboard shows a checklist. Work through it top to bottom:
@@ -66,16 +94,16 @@ The dashboard shows a checklist. Work through it top to bottom:
 |---|---|---|
 | 1 | **Resume** | Upload a PDF or DOCX. Gemini turns it into structured data that you can check and correct. |
 | 2 | **Targets** | Roles (one per line), minimum CTC + currency + period, work modes, countries you can legally work in, companies to skip. |
-| 3 | **Settings â†’ AI** | Paste your Gemini key and click **Test**. |
-| 4 | **Settings â†’ Email** | Your name, Gmail address and App Password, then click **Test**. |
+| 3 | **Settings → AI** | Paste your Gemini key and click **Test**. |
+| 4 | **Settings → Email** | Your name, Gmail address and App Password, then click **Test**. |
 | 5 | **Sources** | Five free feeds are on by default. Add Google Alerts and company boards (see below). |
 | 6 | **Dashboard** | Click **Find jobs**, then **Prepare**. Review a job, edit anything, and click **Approve**. |
-| 7 | **Settings â†’ Schedule** | When you trust it, turn on **Autopilot** to run every step on a timer. |
+| 7 | **Settings → Schedule** | When you trust it, turn on **Autopilot** to run every step on a timer. |
 
 ### How the CTC filter works
 
-- Your minimum is converted to a yearly amount in your currency. Supported formats are lakhs per year, per year and per month, for example `14` + `INR` + `lakhs_per_year` = â‚¹14 LPA.
-- Salary text on each job is read in code: "â‚¹10-15 LPA", "$90kâ€“$120k", "â‚¬4,000/month", "$40/hr" and so on. Foreign currencies are converted with daily exchange rates (cached, with a built-in fallback).
+- Your minimum is converted to a yearly amount in your currency. Supported formats are lakhs per year, per year and per month, for example `14` + `INR` + `lakhs_per_year` = ₹14 LPA.
+- Salary text on each job is read in code: "₹10-15 LPA", "$90k–$120k", "€4,000/month", "$40/hr" and so on. Foreign currencies are converted with daily exchange rates (cached, with a built-in fallback).
 - A job is **dropped before scoring** if its top listed pay is below 90% of your minimum.
 - Jobs that list no salary are scored anyway. Gemini estimates a range, and a job whose estimate falls below your minimum is marked **Low fit** with the reason.
 
@@ -83,7 +111,7 @@ The dashboard shows a checklist. Work through it top to bottom:
 
 1. Turn on 2-Step Verification for your Google account.
 2. Go to <https://myaccount.google.com/apppasswords> and create a password called "Job Hunt Autopilot".
-3. Paste the 16-character code into **Settings â†’ Email**. The app only uses it for SMTP (send) and IMAP (read replies).
+3. Paste the 16-character code into **Settings → Email**. The app only uses it for SMTP (send) and IMAP (read replies).
 
 Other providers work too: change the SMTP/IMAP host and port.
 
@@ -96,17 +124,17 @@ Other providers work too: change the SMTP/IMAP host and port.
 ## Pipeline and statuses
 
 ```
-Find jobs â”€â–º Qualified â”€â–º Prepare â”€â–º Ready for review â”€â–º (you approve) â”€â–º Sent â”€â–º Follow-up ready â”€â–º Follow-up 1 sent â”€â–º â€¦
-               â”‚                       â”‚                                     â”‚
-               â””â–º Low fit              â””â–º No contact found (add one by hand)  â”œâ–º Replied   (you get an alert)
-                                                                             â”œâ–º Bounced
-                                                                             â””â–º Closed - no reply
+Find jobs ─► Qualified ─► Prepare ─► Ready for review ─► (you approve) ─► Sent ─► Follow-up ready ─► Follow-up 1 sent ─► …
+               │                       │                                     │
+               └► Low fit              └► No contact found (add one by hand)  ├► Replied   (you get an alert)
+                                                                             ├► Bounced
+                                                                             └► Closed - no reply
 ```
 
 | Step | Default schedule (your timezone) | Does |
 |---|---|---|
-| Scout | 08:00, 13:00 | fetch â†’ filter â†’ score in batches |
-| Prepare | hourly 09â€“17 | research company, find a public contact, write and tailor |
+| Scout | 08:00, 13:00 | fetch → filter → score in batches |
+| Prepare | hourly 09–17 | research company, find a public contact, write and tailor |
 | Send | every hour at :05 | sends approved emails inside the recipient's window |
 | Track | 08:00, 12:00, 16:00 | reads replies/bounces, queues follow-ups, sends the digest |
 

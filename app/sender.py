@@ -2,7 +2,7 @@
 import re
 from datetime import datetime, timezone
 
-from . import config, db, mailer, settings
+from . import config, db, mailer, settings, storage
 from .util import hm_minutes, local_now, parse_iso, tz_or_utc, valid_tz
 
 VALID_EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}$", re.I)
@@ -73,6 +73,7 @@ def send_one(S: dict, j: dict) -> str:
     if j["_kind"] == "first":
         body = j["email_body"].strip() + (f"\n\n{sig}" if sig else "")
         name = re.sub(r"[^\w.-]+", "_", (S.get("your_name") or "Resume").strip()) + "_Resume.pdf"
+        storage.ensure_file(f"resumes/{j['resume_pdf']}")
         msg = mailer.build(S, j["contact_email"], j["email_subject"], body, config.resume_dir() / j["resume_pdf"], name)
     else:
         text = (j.get("followup_body") or j.get(f"followup_{j['_n']}") or "").strip()

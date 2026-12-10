@@ -18,15 +18,25 @@
       </p>
     </div>
     <div class="card">
-      <h2>Run a step now</h2>
-      <div class="row">
+      <h2>Autopilot</h2>
+      <div class="row" style="margin-bottom:8px">
+        <form class="inline" method="post" action="/run/autopilot"><button>Run full autopilot now</button></form>
         {% for key, label in steps.items() %}
-        <form class="inline" method="post" action="/run/{{ key }}"><button class="{{ 'ghost' if not loop.first }}">{{ label }}</button></form>
+        <form class="inline" method="post" action="/run/{{ key }}"><button class="ghost">{{ label }}</button></form>
         {% endfor %}
       </div>
-      <p class="muted">Autopilot: <b>{{ "ON" if S.autopilot_enabled == "1" else "OFF" }}</b>
-        {% if next_runs %} · next: {% for k, t in next_runs.items() %}{{ k }} {{ t.strftime("%a %H:%M") if t else "-" }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
-      </p>
+      <div class="row muted" style="align-items:center">
+        <form class="inline" method="post" action="/autopilot/toggle">
+          <input type="hidden" name="field" value="autopilot_enabled">
+          <button class="ghost" style="padding:4px 10px;font-size:12px">Schedule: <b>{{ "ON" if S.autopilot_enabled == "1" else "OFF" }}</b></button>
+        </form>
+        <form class="inline" method="post" action="/autopilot/toggle">
+          <input type="hidden" name="field" value="require_approval">
+          <button class="ghost" style="padding:4px 10px;font-size:12px"
+            {% if S.require_approval == "1" %}onclick="return confirm('Turn on auto-send? Emails will go out without you reading them first.')"{% endif %}>Auto-send: <b>{{ "ON" if S.require_approval != "1" else "Review first" }}</b></button>
+        </form>
+        {% if next_runs %}<span>next: {% for k, t in next_runs.items() %}{{ k }} {{ t.strftime("%a %H:%M") if t else "-" }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+      </div>
     </div>
     <div class="card">
       <h2>Activity</h2>

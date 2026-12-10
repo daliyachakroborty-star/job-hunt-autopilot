@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, config, db, gemini, mailer, money, prepare, resume, runner, sender, settings, sources
+from . import __version__, config, db, gemini, mailer, money, prepare, resume, runner, sender, settings, sources, storage
 from .util import StepError
 
 HERE = Path(__file__).parent
@@ -44,9 +44,28 @@ app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
 
 @app.middleware("http")
+async def storage_sync(request: Request, call_next):
+    if request.url.path.startswith("/static") or request.url.path == "/healthz":
+        return await call_next(request)
+    storage.sync_down()
+    try:
+        resp = await call_next(request)
+        if "cache-control" not in resp.headers:
+            resp.headers["Cache-Control"] = "private, no-store"
+        return resp
+    finally:
+        storage.flush()
+
+
+@app.middleware("http")
 async def basic_auth(request: Request, call_next):
     pw = config.app_password()
-    if pw and not request.url.path.startswith("/static"):
+    public_path = request.url.path.startswith("/static") or request.url.path == "/healthz"
+    if not pw and config.is_cloud() and not public_path:
+        # A cloud URL is reachable by anyone: never serve the app (keys, sending) without a password.
+        return Response("This deployment has no APP_PASSWORD set. Add APP_PASSWORD to .env and redeploy.",
+                        status_code=503, media_type="text/plain")
+    if pw and not public_path:
         h = request.headers.get("authorization", "")
         ok = False
         if h.startswith("Basic "):
@@ -90,10 +109,32 @@ def dashboard(request: Request):
                 checklist=checklist(S), next_runs=runner.next_runs())
 
 
+@app.post("/run/autopilot")
+def run_autopilot_now():
+    if config.is_serverless():
+        return back("/", runner.run_autopilot(manual=True))
+    runner.run_autopilot_in_background()
+    return back("/", "Full autopilot started (Find -> Prepare -> Send -> Track). Refresh in a minute.")
+
+
+@app.post("/autopilot/toggle")
+def toggle_autopilot(field: str = Form(...)):
+    if field not in ("autopilot_enabled", "require_approval"):
+        return back("/", "Invalid setting")
+    cur = settings.flag(settings.get_all(), field)
+    settings.set_many({field: "0" if cur else "1"})
+    if field == "autopilot_enabled":
+        runner.reschedule()
+    return back("/", "Updated.")
+
+
 @app.post("/run/{step}")
 def run_now(step: str):
     if step not in runner.STEPS:
         return back("/", "Unknown step")
+    if config.is_serverless():
+        msg = runner.run_step(step, manual=True)
+        return back("/", f"{runner.LABELS[step]}: {msg}")
     runner.run_in_background(step)
     return back("/", f"{runner.LABELS[step]} started. Refresh in a minute to see the result below.")
 
@@ -113,6 +154,7 @@ async def resume_upload(file: UploadFile = File(...)):
     dest = config.upload_dir() / f"resume{suffix}"
     config.ensure_dirs()
     dest.write_bytes(await file.read())
+    storage.mark_file_dirty(f"uploads/{dest.name}")
     text = resume.extract_text(dest)
     if len(text) < 200:
         return back("/resume", "Couldn't read text from that file (is it a scanned image?). Try a DOCX or a text-based PDF.")
@@ -324,10 +366,15 @@ def job_applied(jid: str):
 def job_prepare(jid: str):
     def work():
         try:
-            db.log("prepare", prepare.run(manual=True, job_ids=[jid]), jid)
+            msg = prepare.run(manual=True, job_ids=[jid])
+            db.log("prepare", msg, jid)
+            return msg
         except Exception as e:
             db.log("prepare", f"Error: {e}", jid)
+            return f"Error: {e}"
     db.update_job(jid, status="Qualified")
+    if config.is_serverless():
+        return back(f"/jobs/{jid}", work())
     threading.Thread(target=work, daemon=True).start()
     return back(f"/jobs/{jid}", "Preparing (about a minute). Refresh this page.")
 
@@ -335,6 +382,8 @@ def job_prepare(jid: str):
 @app.get("/jobs/{jid}/resume.pdf")
 def job_resume(jid: str):
     j = db.get_job(jid)
+    if j and j.get("resume_pdf"):
+        storage.ensure_file(f"resumes/{j['resume_pdf']}")
     if not j or not j.get("resume_pdf") or not (config.resume_dir() / j["resume_pdf"]).exists():
         return back(f"/jobs/{jid}", "No tailored resume yet.")
     name = f"Resume - {j['company']}.pdf".replace("/", " ")

@@ -47,7 +47,7 @@ SPEC = [
      "Must support Google Search grounding. A bigger model writes better but uses more quota.", None),
     ("ai", "gemini_min_interval_sec", "Seconds between AI calls", "number", "4.5", "Keeps you under the free tier's per-minute limit.", None),
     ("ai", "max_jobs_to_score_per_run", "Jobs scored per scout run", "number", "30", "Scored 10 per AI call.", None),
-    ("ai", "jobs_to_prepare_per_run", "Applications prepared per run", "number", "2", "Each one = 2 AI calls + 1 search.", None),
+    ("ai", "jobs_to_prepare_per_run", "Applications prepared per run", "number", "5", "Each one = 2 AI calls + 1 search.", None),
     # ---------------- email ----------------
     ("email", "your_name", "Your name", "text", "", "Used in emails, signature and file names.", None),
     ("email", "your_email", "Your email", "text", "", "The mailbox that sends and receives.", None),
@@ -61,7 +61,7 @@ SPEC = [
     ("email", "calendar_link", "Booking link", "text", "", "Optional Cal.com / Calendly link offered in the ask.", None),
     ("email", "alert_email", "Send alerts + daily digest to", "text", "", "Blank = your email.", None),
     # ---------------- sending ----------------
-    ("sending", "require_approval", "Require my approval before sending", "bool", "1", "Strongly recommended for the first weeks.", None),
+    ("sending", "require_approval", "Require my approval before sending", "bool", "1", "Strongly recommended. Off = drafted emails go out automatically inside the recipient's working hours.", None),
     ("sending", "daily_send_limit", "Max emails per day", "number", "15", "Keep a normal Gmail at 20 or less.", None),
     ("sending", "sends_per_hour", "Max emails per hour", "number", "3", "", None),
     ("sending", "send_window_start", "Earliest send time (recipient's clock)", "text", "08:00", "", None),
@@ -74,7 +74,7 @@ SPEC = [
     ("schedule", "user_timezone", "Your timezone", "text", _default_tz(), "IANA name, e.g. Asia/Kolkata, Europe/London.", None),
     ("schedule", "scout_hours", "Find jobs at (hours)", "text", "8,13", "Your local hours, comma separated.", None),
     ("schedule", "prepare_hours", "Prepare applications at (hours)", "text", "9-17", "Range or list. Runs at :15.", None),
-    ("schedule", "track_hours", "Check replies at (hours)", "text", "8,12,16", "Runs at :30. The first one also sends the daily digest.", None),
+    ("schedule", "track_hours", "Check replies at (hours)", "text", "8,12,16", "Runs at :30. The first run of the day also sends the daily digest.", None),
     ("schedule", "daily_digest", "Email me a daily digest", "bool", "1", "", None),
 ]
 

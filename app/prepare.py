@@ -126,10 +126,15 @@ def prepare_one(S: dict, prof: dict, job: dict) -> str:
         job["contact_title"] = job.get("contact_title") or c.get("contact_title", "")
         job["contact_linkedin"] = job.get("contact_linkedin") or c.get("contact_linkedin", "")
         job["company_domain"] = job.get("company_domain") or str(c.get("company_domain") or "").replace("www.", "")
-        if posted:
+        found_email = c.get("contact_email") if valid(c.get("contact_email")) else ""
+        found_conf = str(c.get("email_confidence") or "").lower()
+        generic_posted = posted and re.match(r"^(careers|jobs|hr|talent|recruiting|hello|info|contact)@", posted[0], re.I)
+        if found_email and found_conf == "verified" and (not posted or generic_posted):
+            job["contact_email"], job["email_confidence"] = found_email, "verified"
+        elif posted:
             job["contact_email"], job["email_confidence"] = posted[0], "verified (in job post)"
-        elif valid(c.get("contact_email")) and str(c.get("email_confidence")).lower() in ("verified", "pattern"):
-            job["contact_email"], job["email_confidence"] = c["contact_email"], str(c["email_confidence"]).lower()
+        elif found_email and found_conf in ("verified", "pattern"):
+            job["contact_email"], job["email_confidence"] = found_email, found_conf
         else:
             job["contact_email"], job["email_confidence"] = "", "none"
         if c.get("_sources"):
