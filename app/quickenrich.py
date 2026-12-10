@@ -3,6 +3,7 @@
 Contact Finder search is free; Email/People Enrich costs 1 credit when an email comes back. Every reveal is
 logged and capped per day and per 30 days so the plan's credits are never exceeded.
 """
+import re
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -60,11 +61,14 @@ def _titles(job: dict) -> list[str]:
     return list(dict.fromkeys(extra + DEFAULT_TITLES))[:20]
 
 
+_SUPPORT = re.compile(r"\b(assistant|administrative|admin|office of|coordinator|intern|associate)\b", re.I)
+
+
 def _rank(p: dict, titles: list[str], hint_first: str) -> tuple:
     title = str(p.get("title") or "").lower()
     name_hit = bool(hint_first) and str(p.get("first_name") or "").lower() == hint_first
-    pos = next((i for i, t in enumerate(titles) if t in title), len(titles))
-    return (not name_hit, pos)
+    pos = next((i for i, t in enumerate(titles) if re.search(rf"\b{re.escape(t)}\b", title)), len(titles))
+    return (not name_hit, bool(_SUPPORT.search(title)), pos)
 
 
 def _clean(v) -> str:

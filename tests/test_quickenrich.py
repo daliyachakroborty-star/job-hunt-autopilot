@@ -44,6 +44,13 @@ def test_quickenrich_finds_verified_hr_lead(monkeypatch):
     assert db.one("SELECT COUNT(*) n FROM events WHERE kind='quickenrich_reveal'")["n"] == 1
 
 
+def test_rank_skips_assistants_and_partial_words():
+    titles = quickenrich._titles({"target_titles": ""})
+    people = [{"first_name": "A", "title": "Administrative Business Partner | Office of the CEO"},
+              {"first_name": "B", "title": "Head of People"}]
+    assert sorted(people, key=lambda p: quickenrich._rank(p, titles, ""))[0]["first_name"] == "B"
+
+
 def test_quickenrich_cap_spends_nothing(monkeypatch):
     fake = FakeQE()
     prepare = _qe(monkeypatch, fake)

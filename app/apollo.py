@@ -63,10 +63,8 @@ def _titles(job: dict) -> list[str]:
 
 
 def _rank(person: dict, titles: list[str], hint_first: str) -> tuple:
-    title = str(person.get("title") or "").lower()
-    name_hit = bool(hint_first) and str(person.get("first_name") or "").lower() == hint_first
-    pos = next((i for i, t in enumerate(titles) if t in title), len(titles))
-    return (not name_hit, pos)
+    from .quickenrich import _rank as rank
+    return rank(person, titles, hint_first)
 
 
 def find(S: dict, job: dict) -> dict:
