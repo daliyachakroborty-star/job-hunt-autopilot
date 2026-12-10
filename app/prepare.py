@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import apollo, config, db, gemini, resume, settings, sources
+from . import apollo, config, db, gemini, quickenrich, resume, settings, sources
 from .gemini import S_STR, obj
 from .scout import require_basics
 from .util import cut
@@ -133,14 +133,20 @@ def prepare_one(S: dict, prof: dict, job: dict) -> str:
         generic_posted = posted and generic(posted[0])
         personal_found = found_email and found_conf == "verified" and not generic(found_email)
         ap = {}
-        if (not posted or generic_posted) and not personal_found and apollo.enabled(S):
-            try:
-                ap = apollo.find(S, job)
-            except apollo.ApolloError as e:
-                notes.append(str(e))
-            if ap.get("_capped"):
-                notes.append("Apollo daily credit cap reached; used free sources only")
-        if valid(ap.get("contact_email")) and ap.get("email_confidence") == "verified (Apollo)":
+        if (not posted or generic_posted) and not personal_found:
+            for name, mod, err in (("QuickEnrich", quickenrich, quickenrich.QuickEnrichError), ("Apollo", apollo, apollo.ApolloError)):
+                if not mod.enabled(S):
+                    continue
+                try:
+                    ap = mod.find(S, job)
+                except err as e:
+                    notes.append(str(e))
+                    ap = {}
+                if ap.get("_capped"):
+                    notes.append(f"{name} daily credit cap reached")
+                if str(ap.get("email_confidence") or "").startswith("verified ("):
+                    break
+        if valid(ap.get("contact_email")) and str(ap.get("email_confidence") or "").startswith("verified ("):
             for k in ("contact_name", "contact_title", "contact_linkedin", "contact_email", "email_confidence"):
                 job[k] = ap.get(k) or job.get(k, "")
         elif found_email and found_conf == "verified" and (not posted or generic_posted):

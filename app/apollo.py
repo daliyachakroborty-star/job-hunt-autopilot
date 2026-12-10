@@ -43,6 +43,9 @@ def _post(S: dict, path: str, body: dict) -> dict:
         r = httpx.post(f"{BASE}/{path}", json=body, headers=headers, timeout=30)
     except httpx.HTTPError as e:
         raise ApolloError(f"Apollo unreachable: {e}") from e
+    if r.status_code == 403 and "API_INACCESSIBLE" in r.text:
+        raise ApolloError("Your Apollo plan doesn't allow people search/email reveal through the API (free plan); "
+                          "used free sources instead.")
     if r.status_code in (401, 403):
         raise ApolloError("Apollo rejected the API key (check Settings > Apollo).")
     if r.status_code == 422 and "credit" in r.text.lower():

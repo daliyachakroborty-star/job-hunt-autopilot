@@ -13,7 +13,23 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, apollo, config, db, gemini, mailer, money, prepare, resume, runner, sender, settings, sources, storage
+from . import (
+    __version__,
+    apollo,
+    config,
+    db,
+    gemini,
+    mailer,
+    money,
+    prepare,
+    quickenrich,
+    resume,
+    runner,
+    sender,
+    settings,
+    sources,
+    storage,
+)
 from .util import StepError
 
 HERE = Path(__file__).parent
@@ -232,6 +248,22 @@ async def settings_save(group: str, request: Request):
     settings.set_many(values)
     runner.reschedule()
     return back("/targets" if group == "targets" else f"/settings#{group}", "Saved.")
+
+
+@app.post("/settings-test/quickenrich")
+def test_quickenrich():
+    S = settings.get_all()
+    if not quickenrich.enabled(S):
+        return back("/settings#contacts", "Add your QuickEnrich API key first.")
+    try:
+        res = quickenrich._call(S, "POST", "employees/contact-finder",
+                                json={"company_url": {"include": ["stripe.com"], "exclude": []}, "per_page": 1})
+        meta = res.get("meta") or {}
+        return back("/settings#contacts", f"QuickEnrich works (search is free). Credits left: {meta.get('remaining_credits', '?')}. "
+                    f"Emails allowed today: {quickenrich.reveals_left(S)}." if res.get("success") else
+                    f"QuickEnrich answered: {res.get('message', 'unexpected reply')}")
+    except quickenrich.QuickEnrichError as e:
+        return back("/settings#contacts", f"QuickEnrich error: {e}")
 
 
 @app.post("/settings-test/apollo")
