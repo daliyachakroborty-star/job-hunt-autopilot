@@ -30,8 +30,9 @@
     <div class="row" style="margin-top:14px"><button>Save</button>
       {% if key == "ai" %}<button class="ghost" formaction="/settings-test/gemini">Test Gemini</button>{% endif %}
       {% if key == "email" %}<button class="ghost" formaction="/settings-test/email">Send test email</button>{% endif %}
+      {% if key == "contacts" %}<button class="ghost" formaction="/settings-test/apollo">Test Apollo (free, no credits)</button>{% endif %}
     </div>
-    {% if key in ("ai", "email") %}<p class="help">Save first, then test.</p>{% endif %}
+    {% if key in ("ai", "email", "contacts") %}<p class="help">Save first, then test.</p>{% endif %}
   </form>
 </div>
 {% endfor %}

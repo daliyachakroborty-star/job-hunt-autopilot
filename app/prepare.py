@@ -4,11 +4,12 @@ from urllib.parse import quote
 
 import httpx
 
-from . import config, db, gemini, resume, settings, sources
+from . import apollo, config, db, gemini, resume, settings, sources
 from .gemini import S_STR, obj
 from .scout import require_basics
 from .util import cut
 
+GENERIC_RE = r"^(careers|jobs|hr|talent|recruiting|hello|info|contact|team|people)@"
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
 WRITE_SCHEMA = obj({
     **resume.TAILOR_FIELDS, "research": S_STR, "problem": S_STR, "solution": S_STR, "smart_goal": S_STR,
@@ -128,8 +129,21 @@ def prepare_one(S: dict, prof: dict, job: dict) -> str:
         job["company_domain"] = job.get("company_domain") or str(c.get("company_domain") or "").replace("www.", "")
         found_email = c.get("contact_email") if valid(c.get("contact_email")) else ""
         found_conf = str(c.get("email_confidence") or "").lower()
-        generic_posted = posted and re.match(r"^(careers|jobs|hr|talent|recruiting|hello|info|contact)@", posted[0], re.I)
-        if found_email and found_conf == "verified" and (not posted or generic_posted):
+        generic = lambda e: bool(re.match(GENERIC_RE, e or "", re.I))
+        generic_posted = posted and generic(posted[0])
+        personal_found = found_email and found_conf == "verified" and not generic(found_email)
+        ap = {}
+        if (not posted or generic_posted) and not personal_found and apollo.enabled(S):
+            try:
+                ap = apollo.find(S, job)
+            except apollo.ApolloError as e:
+                notes.append(str(e))
+            if ap.get("_capped"):
+                notes.append("Apollo daily credit cap reached; used free sources only")
+        if valid(ap.get("contact_email")) and ap.get("email_confidence") == "verified (Apollo)":
+            for k in ("contact_name", "contact_title", "contact_linkedin", "contact_email", "email_confidence"):
+                job[k] = ap.get(k) or job.get(k, "")
+        elif found_email and found_conf == "verified" and (not posted or generic_posted):
             job["contact_email"], job["email_confidence"] = found_email, "verified"
         elif posted:
             job["contact_email"], job["email_confidence"] = posted[0], "verified (in job post)"

@@ -1,6 +1,8 @@
 """Runs pipeline steps (manually or on schedule) without overlap, and logs every outcome."""
+import sys
 import threading
 import traceback
+from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -65,6 +67,18 @@ def reschedule() -> None:
     _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("prepare_hours"), "9-17"), minute=15, timezone=tz), args=["prepare"], id="prepare")
     _sched.add_job(run_step, CronTrigger(minute=5), args=["send"], id="send")  # every hour; recipient windows decide
     _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("track_hours"), "8,12,16"), minute=30, timezone=tz), args=["track"], id="track")
+    if settings.flag(S, "keep_awake") and sys.platform == "win32":
+        _sched.add_job(keep_awake, "interval", seconds=60, id="keep_awake", next_run_time=datetime.now())
+
+
+def keep_awake() -> None:
+    """Reset Windows' idle-sleep timer (the screen may still turn off). Called every minute while autopilot is on."""
+    try:
+        import ctypes
+        ES_SYSTEM_REQUIRED = 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(ES_SYSTEM_REQUIRED)
+    except Exception:
+        pass
 
 
 def start() -> None:

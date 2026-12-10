@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, config, db, gemini, mailer, money, prepare, resume, runner, sender, settings, sources, storage
+from . import __version__, apollo, config, db, gemini, mailer, money, prepare, resume, runner, sender, settings, sources, storage
 from .util import StepError
 
 HERE = Path(__file__).parent
@@ -212,7 +212,7 @@ def targets_page(request: Request):
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request):
     S = settings.get_all()
-    groups = [(g, settings.GROUPS[g], settings.spec_for(g)) for g in ("ai", "email", "sending", "schedule")]
+    groups = [(g, settings.GROUPS[g], settings.spec_for(g)) for g in ("ai", "contacts", "email", "sending", "schedule")]
     return page(request, "settings.html", S=S, groups=groups, title="Settings", ctc_note="")
 
 
@@ -232,6 +232,19 @@ async def settings_save(group: str, request: Request):
     settings.set_many(values)
     runner.reschedule()
     return back("/targets" if group == "targets" else f"/settings#{group}", "Saved.")
+
+
+@app.post("/settings-test/apollo")
+def test_apollo():
+    S = settings.get_all()
+    if not apollo.enabled(S):
+        return back("/settings#contacts", "Add your Apollo API key first.")
+    try:
+        res = apollo._post(S, "mixed_people/api_search", {"q_organization_domains_list": ["apollo.io"], "per_page": 1, "page": 1})
+        return back("/settings#contacts", f"Apollo works (search is free). Reveals left today: {apollo.reveals_left(S)}."
+                    if "people" in res else "Apollo answered, but not as expected.")
+    except apollo.ApolloError as e:
+        return back("/settings#contacts", f"Apollo error: {e}")
 
 
 @app.post("/settings-test/gemini")

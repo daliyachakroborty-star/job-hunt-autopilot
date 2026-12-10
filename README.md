@@ -115,6 +115,24 @@ The dashboard shows a checklist. Work through it top to bottom:
 
 Other providers work too: change the SMTP/IMAP host and port.
 
+### Apollo.io contact finder (optional, free plan)
+
+Without Apollo the app uses Gemini + Google Search to find a public contact. With an Apollo key it also searches Apollo's
+people database for the founder, hiring manager or HR lead at the company and reveals their verified work email.
+
+1. Create a key at <https://developer.apollo.io/#/keys> (Private, master key).
+2. Paste it into **Settings → Finding the right person (Apollo)** and click **Test Apollo** (free).
+3. Searching is free; each revealed email costs 1 credit. The app caps reveals per day (default 2) and per 30 days
+   (default 60) so the free plan is never exceeded. Apollo is skipped when the job post or web search already gives a
+   personal, verified email.
+
+### Running overnight (Windows)
+
+Run `.\autostart.ps1` once: the app then starts hidden every time you log in (`.\autostart.ps1 -Remove` undoes it).
+While Autopilot is on and **Keep this PC awake** is ticked, Windows won't go to sleep, so night-time runs (for example
+emails timed for US/EU working hours) still happen. Keep the PC plugged in and logged in; closing the lid may still
+sleep a laptop depending on its power settings.
+
 ### More job sources
 
 - **Google Alerts:** create an alert such as `"people operations" (hiring OR "job opening") India` at <https://www.google.com/alerts>, choose **Deliver to: RSS feed**, copy the feed URL and add it as type `rss`.

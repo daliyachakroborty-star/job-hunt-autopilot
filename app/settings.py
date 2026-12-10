@@ -48,6 +48,13 @@ SPEC = [
     ("ai", "gemini_min_interval_sec", "Seconds between AI calls", "number", "4.5", "Keeps you under the free tier's per-minute limit.", None),
     ("ai", "max_jobs_to_score_per_run", "Jobs scored per scout run", "number", "30", "Scored 10 per AI call.", None),
     ("ai", "jobs_to_prepare_per_run", "Applications prepared per run", "number", "5", "Each one = 2 AI calls + 1 search.", None),
+    # ---------------- contacts ----------------
+    ("contacts", "apollo_api_key", "Apollo API key", "password", "",
+     "Optional. developer.apollo.io > API Keys. Finds the founder / hiring manager / HR person and their verified email.", None),
+    ("contacts", "apollo_reveals_per_day", "Apollo emails revealed per day", "number", "2",
+     "Each reveal costs 1 Apollo credit. Searching is free. 2/day stays inside the free plan.", None),
+    ("contacts", "apollo_credit_cap_30d", "Apollo credit cap per 30 days", "number", "60",
+     "Hard stop so the free plan's monthly credits are never exceeded.", None),
     # ---------------- email ----------------
     ("email", "your_name", "Your name", "text", "", "Used in emails, signature and file names.", None),
     ("email", "your_email", "Your email", "text", "", "The mailbox that sends and receives.", None),
@@ -75,12 +82,15 @@ SPEC = [
     ("schedule", "scout_hours", "Find jobs at (hours)", "text", "8,13", "Your local hours, comma separated.", None),
     ("schedule", "prepare_hours", "Prepare applications at (hours)", "text", "9-17", "Range or list. Runs at :15.", None),
     ("schedule", "track_hours", "Check replies at (hours)", "text", "8,12,16", "Runs at :30. The first run of the day also sends the daily digest.", None),
+    ("schedule", "keep_awake", "Keep this PC awake while Autopilot is on", "bool", "1",
+     "Windows: stops the PC going to sleep (the screen can still turn off) so night-time runs happen.", None),
     ("schedule", "daily_digest", "Email me a daily digest", "bool", "1", "", None),
 ]
 
 GROUPS = {
     "targets": "What you're looking for",
     "ai": "AI (Google Gemini)",
+    "contacts": "Finding the right person (Apollo)",
     "email": "Email account",
     "sending": "Sending rules",
     "schedule": "Schedule",
