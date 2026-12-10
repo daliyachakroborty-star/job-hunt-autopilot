@@ -19,7 +19,22 @@ Everything runs on your own computer or server. Your resume, keys and job list s
 
 You need a **Gemini API key** (free at <https://aistudio.google.com/apikey>). Sending email also needs a **Gmail App Password** (see below).
 
-### Option A: Docker (easiest)
+### Option A: one command (Windows, macOS, Linux)
+
+Needs Python 3.10+ ([download](https://www.python.org/downloads/), tick "Add to PATH" on Windows).
+
+```bash
+git clone https://github.com/<you>/job-hunt-autopilot.git
+cd job-hunt-autopilot
+.\start.ps1      # Windows PowerShell
+./start.sh       # macOS / Linux
+```
+
+The first run sets everything up, then opens <http://localhost:8000>. Run the same command next time to start it again.
+
+> Windows says scripts are disabled? Run `powershell -ExecutionPolicy Bypass -File .\start.ps1` once.
+
+### Option B: Docker
 
 ```bash
 git clone https://github.com/<you>/job-hunt-autopilot.git
@@ -30,7 +45,7 @@ docker compose up -d
 
 Then open <http://localhost:8000>.
 
-### Option B: Python 3.10+
+### Option C: manual Python
 
 ```bash
 git clone https://github.com/<you>/job-hunt-autopilot.git

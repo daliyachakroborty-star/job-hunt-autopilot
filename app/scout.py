@@ -1,5 +1,6 @@
 """Step 1: fetch free feeds, filter, de-duplicate, and have Gemini score jobs against the resume + targets."""
 import json
+import re
 
 from . import db, gemini, geo, money, resume, settings, sources
 from .gemini import S_INT, S_NUM, S_STR, S_STRS, arr, obj
@@ -117,6 +118,22 @@ For EVERY job return:
 Return a JSON array with one object per job."""
 
 
+def _num(v) -> float | None:
+    """AI numbers sometimes arrive as '85', '85/100' or '12 LPA'; take the first number."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    m = re.search(r"-?\d+(?:\.\d+)?", str(v or "").replace(",", ""))
+    return float(m.group()) if m else None
+
+
+def _titles(v) -> str:
+    if isinstance(v, str):
+        return v
+    return " | ".join(str(t) for t in (v or []) if t)
+
+
 def run(manual: bool = False) -> str:
     S = settings.get_all()
     prof = require_basics(S)
@@ -133,15 +150,18 @@ def run(manual: bool = False) -> str:
         except gemini.GeminiError as e:
             logs.append(f"AI scoring failed, will retry next run: {e}")
             break
-        by_id = {str(x.get("id")): x for x in res or [] if isinstance(x, dict)}
+        if isinstance(res, dict):  # tolerate {"jobs": [...]} style answers
+            res = next((v for v in res.values() if isinstance(v, list)), [])
+        by_id = {str(x.get("id")).strip(): x for x in res or [] if isinstance(x, dict)}
         for j in chunk:
             ai = by_id.get(j["id"])
             if not ai:
                 continue  # unscored jobs come back next run
-            fit = max(0, min(100, int(round(float(ai.get("fit_score") or 0)))))
+            fit = max(0, min(100, int(round(_num(ai.get("fit_score")) or 0))))
             est = j["salary_annual"]
-            if est is None and isinstance(ai.get("salary_estimate"), (int, float)) and ai["salary_estimate"] > 0:
-                est = round(ai["salary_estimate"])
+            ai_est = _num(ai.get("salary_estimate"))
+            if est is None and ai_est and ai_est > 0:
+                est = round(ai_est)
             pay_ok = not min_amt or est is None or est >= min_amt
             loc_ok = str(ai.get("location_ok", "")).lower() != "no"
             good = fit >= min_fit and pay_ok and loc_ok
@@ -152,7 +172,7 @@ def run(manual: bool = False) -> str:
                      gaps=ai.get("gaps", ""), role_track=ai.get("role_track", ""), company_type=ai.get("company_type", ""),
                      company_domain=str(ai.get("company_domain") or "").replace("https://", "").replace("http://", "").replace("www.", "").split("/")[0],
                      recipient_timezone=valid_tz(ai.get("recipient_timezone")) or S.get("user_timezone") or "UTC",
-                     target_titles=" | ".join(ai.get("target_titles") or []), followups_sent=0, approved=0, applied=0,
+                     target_titles=_titles(ai.get("target_titles")), followups_sent=0, approved=0, applied=0,
                      notes=" · ".join(n for n in notes if n))
             db.insert_job(j)
             added += 1

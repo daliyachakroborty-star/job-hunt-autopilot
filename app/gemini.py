@@ -34,6 +34,7 @@ def generate(prompt: str, model: str | None = None, schema: dict | None = None, 
     if not key:
         raise GeminiError("No Gemini API key. Add it on the Settings page.")
     model = model or S.get("gemini_model_writing") or "gemini-2.5-flash-lite"
+    model = _remap.get(model, model)
     body: dict = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
                   "generationConfig": {"temperature": temperature}}
     if grounded:
@@ -59,8 +60,46 @@ def generate(prompt: str, model: str | None = None, schema: dict | None = None, 
         if r.status_code in (429, 500, 502, 503, 504):
             time.sleep(15 * (attempt + 1))
             continue
+        if _model_missing(r.status_code, last) and model not in _tried_fallback:
+            _tried_fallback.add(model)
+            alt = discover_model(key, exclude=model)
+            if alt:
+                _remap[model] = alt
+                model = alt
+                continue
         break
     raise GeminiError(last)
+
+
+# --- model fallback: Google retires model names over time; don't let that break everyone's install
+_remap: dict[str, str] = {}
+_tried_fallback: set[str] = set()
+
+
+def _model_missing(status: int, message: str) -> bool:
+    return status == 404 or (status == 400 and bool(re.search(r"not (found|supported)|unknown model|is not available", message, re.I)))
+
+
+def _rank(name: str) -> tuple:
+    """Prefer stable, cheap Flash models with the highest version number."""
+    ver = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)", name)[:1]] or [0.0]
+    return ("preview" not in name and "exp" not in name, "lite" in name, ver[0])
+
+
+def discover_model(key: str, exclude: str = "") -> str | None:
+    """Ask the API which models this key can use and pick the best text Flash model."""
+    try:
+        r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models", params={"pageSize": 200},
+                      headers={"x-goog-api-key": key}, timeout=30)
+        models = r.json().get("models", []) if r.status_code == 200 else []
+    except (httpx.HTTPError, ValueError):
+        return None
+    names = [m["name"].split("/", 1)[-1] for m in models
+             if "generateContent" in m.get("supportedGenerationMethods", [])
+             and "flash" in m.get("name", "")
+             and not re.search(r"image|tts|audio|live|embed|vision|thinking", m.get("name", ""))]
+    names = [n for n in names if n != exclude]
+    return max(names, key=_rank) if names else None
 
 
 def text_of(resp: dict) -> str:
