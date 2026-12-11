@@ -89,3 +89,26 @@ def test_no_key_means_no_gamma(monkeypatch):
     settings.set_many(dict(gamma_api_key=""))
     p.run(manual=True, job_ids=["J1"])
     assert not calls["post"] and not gamma.state("J1")
+
+
+def test_no_contact_jobs_are_retried_by_company_name(monkeypatch):
+    from app import quickenrich
+    config.ensure_dirs()
+    db.insert_job(dict(id="R1", company="Cribl, Inc.", title="People Ops Analyst", status="No contact found",
+                       email_body="Hi Cribl team,\n\nPara.", followup_1="Hi Cribl team,\n\nFU.", notes="contact search failed"))
+    settings.set_many(dict(quickenrich_api_key="qe", quickenrich_reveals_per_day="8"))
+    seen = {}
+
+    def fake_search(S, body):
+        seen["body"] = body
+        return {"data": [{"company_name": "Cribl", "company_url": "https://www.cribl.io/", "first_name": "Ana",
+                          "last_name": "Li", "title": "Head of People", "employee_linkedin": "https://linkedin.com/in/ana"}]}
+    monkeypatch.setattr(quickenrich, "search", fake_search)
+    monkeypatch.setattr(quickenrich, "reveal", lambda S, p, d, j: {"contact_name": "Ana Li", "contact_title": "Head of People",
+                                                                  "contact_email": "ana@cribl.io", "email_confidence": "verified (QuickEnrich)"})
+    assert prepare.retry_contacts(settings.get_all(), today="2026-12-12") == ["Cribl, Inc."]
+    assert seen["body"]["company_name"]["include"] == ["Cribl, Inc."]
+    j = db.get_job("R1")
+    assert j["status"] == "Ready for review" and j["contact_email"] == "ana@cribl.io" and j["company_domain"] == "cribl.io"
+    assert j["email_body"].startswith("Hi Ana,") and j["followup_1"].startswith("Hi Ana,")
+    assert prepare.retry_contacts(settings.get_all(), today="2026-12-12") == []  # once a day only

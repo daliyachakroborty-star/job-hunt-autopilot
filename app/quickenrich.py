@@ -106,16 +106,31 @@ def reveal(S: dict, person: dict, domain: str, job: dict) -> dict:
             "email_confidence": "verified (QuickEnrich)" if verified else "quickenrich unverified"}
 
 
+def _norm_company(name: str) -> str:
+    n = re.sub(r"[^a-z0-9 ]+", " ", (name or "").lower())
+    n = re.sub(r"\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|pvt|private|technologies|technology|labs|hq)\b", " ", n)
+    return " ".join(n.split())
+
+
 def find(S: dict, job: dict) -> dict:
     """Best decision-maker at the job's company with a verified email, or {}. Search is free; at most 1 credit."""
     domain = str(job.get("company_domain") or "").strip().lower().removeprefix("www.")
-    if not domain:
-        return {}
     titles = _titles(job)
-    res = search(S, {"company_url": {"include": [domain], "exclude": []},
-                     "title": {"include": titles, "exclude": ["intern", "student"]},
-                     "has_email": True, "page": 1, "per_page": 25})
-    people = [p for p in (res.get("data") or []) if p.get("has_email") is not False and (p.get("employee_linkedin") or p.get("last_name"))]
+    base = {"title": {"include": titles, "exclude": ["intern", "student"]}, "has_email": True, "page": 1, "per_page": 25}
+    if domain:
+        res = search(S, {**base, "company_url": {"include": [domain], "exclude": []}})
+        people = res.get("data") or []
+    else:  # website unknown (e.g. the AI search was over quota): match the company by name instead
+        company = str(job.get("company") or "").strip()
+        if not company:
+            return {}
+        res = search(S, {**base, "company_name": {"include": [company], "exclude": []}})
+        want = _norm_company(company)
+        people = [p for p in (res.get("data") or []) if _norm_company(clean(p.get("company_name"))) == want]
+        if people:
+            domain = re.sub(r"^https?://", "", clean(people[0].get("company_url")).lower()).removeprefix("www.").split("/")[0]
+            job["company_domain"] = domain
+    people = [p for p in people if p.get("has_email") is not False and (p.get("employee_linkedin") or p.get("last_name"))]
     if not people:
         return {}
     hint_first = str(job.get("contact_name") or "").split(" ")[0].lower()

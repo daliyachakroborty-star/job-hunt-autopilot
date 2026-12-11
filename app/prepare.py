@@ -285,14 +285,52 @@ def prepare_one(S: dict, prof: dict, job: dict) -> str:
     return f"{job['company']}: {status}"
 
 
+def retry_contacts(S: dict, today: str | None = None) -> list[str]:
+    """Once a day, look again for a contact for applications that are written but had no email address.
+    The email, resume and deck are kept; only the greeting gets the person's first name."""
+    if not quickenrich.enabled(S):
+        return []
+    today = today or db.now_iso()[:10]
+    mark = f"contact retry {today}"
+    found = []
+    for j in db.query("SELECT * FROM jobs WHERE status = 'No contact found' AND COALESCE(email_body, '') <> ''"):
+        if mark in (j.get("notes") or ""):
+            continue
+        notes = [n for n in (j.get("notes") or "").split(" · ") if n and not n.startswith("contact retry ")] + [mark]
+        try:
+            c = quickenrich.find(S, j)
+        except quickenrich.QuickEnrichError as e:
+            c = {}
+            notes.append(str(e)[:120])
+        if c.get("_capped"):
+            break  # no credits left today: leave the rest unmarked so they are tried next time
+        upd = {"notes": " · ".join(notes), "company_domain": j.get("company_domain") or ""}
+        if re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", str(c.get("contact_email") or ""), re.I) \
+                and str(c.get("email_confidence") or "").startswith("verified ("):
+            first = (c.get("contact_name") or "").split(" ")[0]
+            upd.update({k: c.get(k, "") for k in ("contact_name", "contact_title", "contact_linkedin", "contact_email", "email_confidence")},
+                       status="Ready for review")
+            if first:
+                for k in ("email_body", "followup_1", "followup_2"):
+                    if j.get(k):
+                        upd[k] = re.sub(r"^\s*(hi|hello|dear)\s+[^,\n]{1,60},", lambda m: f"{m.group(1)} {first},", j[k], count=1, flags=re.I)
+            found.append(j["company"])
+        db.update_job(j["id"], **upd)
+        if found and found[-1] == j["company"]:
+            db.log("prepare", f"Contact found on retry: {c.get('contact_name')} at {j['company']}", j["id"])
+    return found
+
+
 def run(manual: bool = False, job_ids: list[str] | None = None) -> str:
     S = settings.get_all()
     prof = require_basics(S)
+    retried = [] if job_ids else retry_contacts(S)
     if job_ids:
         jobs = [j for j in (db.get_job(i) for i in job_ids) if j]
     else:
         n = int(settings.num(S, "jobs_to_prepare_per_run", 2))
         jobs = db.query("SELECT * FROM jobs WHERE status = 'Qualified' ORDER BY CAST(fit_score AS INTEGER) DESC LIMIT ?", (n,))
+    extra = f" | contacts found on retry: {', '.join(retried)}" if retried else ""
     if not jobs:
-        return "No Qualified jobs waiting."
-    return "Prepared: " + "; ".join(prepare_one(S, prof, j) for j in jobs)
+        return "No Qualified jobs waiting." + extra
+    return "Prepared: " + "; ".join(prepare_one(S, prof, j) for j in jobs) + extra
