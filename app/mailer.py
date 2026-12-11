@@ -22,7 +22,7 @@ def check_config(S: dict) -> None:
 
 def build(S: dict, to: str, subject: str, body: str, attachment: Path | None = None, attachment_name: str | None = None,
           in_reply_to: str | None = None, references: str | None = None,
-          extra: list[tuple[Path, str]] | None = None) -> EmailMessage:
+          extra: list[tuple[Path, str]] | None = None, html: str | None = None) -> EmailMessage:
     msg = EmailMessage()
     sender = S["your_email"]
     msg["From"] = formataddr((S.get("your_name") or "", sender))
@@ -34,6 +34,8 @@ def build(S: dict, to: str, subject: str, body: str, attachment: Path | None = N
         msg["In-Reply-To"] = in_reply_to
         msg["References"] = references or in_reply_to
     msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")
     if attachment and attachment.exists():
         msg.add_attachment(attachment.read_bytes(), maintype="application", subtype="pdf", filename=attachment_name or attachment.name)
     for path, name in extra or []:

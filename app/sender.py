@@ -2,7 +2,7 @@
 import re
 from datetime import datetime, timezone
 
-from . import config, db, mailer, settings, storage
+from . import config, db, layout, mailer, settings, storage
 from .util import hm_minutes, local_now, parse_iso, tz_or_utc, valid_tz
 
 VALID_EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}$", re.I)
@@ -73,20 +73,22 @@ def signature(S: dict, j: dict | None = None) -> str:
 def send_one(S: dict, j: dict) -> str:
     sig = signature(S, j)
     if j["_kind"] == "first":
-        body = j["email_body"].strip() + (f"\n\n{sig}" if sig else "")
+        body = layout.compose(j["email_body"], sig)
         name = re.sub(r"[^\w.-]+", "_", (S.get("your_name") or "Resume").strip()) + "_Resume.pdf"
         storage.ensure_file(f"resumes/{j['resume_pdf']}")
         deck = config.resume_dir() / f"{j['id']}-deck.pdf"
         company = re.sub(r"[^\w.-]+", "_", str(j.get("company") or "").strip())[:40]
         deck_name = name.replace("_Resume.pdf", f"_90-Day_SMART_Plan_{company}.pdf")
         msg = mailer.build(S, j["contact_email"], j["email_subject"], body, config.resume_dir() / j["resume_pdf"], name,
-                           extra=[(deck, deck_name)])
+                           extra=[(deck, deck_name)], html=layout.to_html(body))
     else:
         text = (j.get("followup_body") or j.get(f"followup_{j['_n']}") or "").strip()
         subj = j.get("email_subject") or "Following up"
         subj = subj if subj.lower().startswith("re:") else "Re: " + subj
         refs = " ".join(x for x in [j.get("first_message_id"), j.get("last_message_id")] if x)
-        msg = mailer.build(S, j["contact_email"], subj, text + (f"\n\n{sig}" if sig else ""), in_reply_to=j["last_message_id"], references=refs)
+        body = layout.compose(text, sig)
+        msg = mailer.build(S, j["contact_email"], subj, body, in_reply_to=j["last_message_id"], references=refs,
+                           html=layout.to_html(body))
     mailer.send(S, msg)
     now = db.now_iso()
     if j["_kind"] == "first":

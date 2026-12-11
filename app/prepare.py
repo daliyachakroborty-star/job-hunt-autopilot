@@ -138,9 +138,10 @@ OUTPUT
 - email_body: 130-185 words, plain text: (a) "{greet}" (b) one sharp opening showing you studied {company}
   (c) the bottleneck ("From the outside, it looks like...") (d) skill proof and transferable edge with resume numbers
   (e) the 90-day SMART outcome (f) calm ask for a 15-minute conversation this week{f' ({cal})' if cal else ''}, noting that the
-  resume and a concise 5-slide 90-Day SMART Plan deck for {company} are attached. No signature.
+  resume and a concise 5-slide 90-Day SMART Plan deck for {company} are attached. Layout: the greeting alone on the first
+  line, then 4-5 short paragraphs (1-3 sentences each) separated by a blank line. No sign-off, no signature.
 - linkedin_note: under 275 characters.
-- followup_1: 45-75 words, one fresh operational idea and a polite ask. No signature.
+- followup_1: 45-75 words, greeting on its own line, then 2 short paragraphs: one fresh operational idea and a polite ask. No signature.
 - followup_2: 30-50 words, respectful close ("I won't follow up again; if someone else owns this, I'd be grateful for a pointer."). No signature.
 - cover_letter: 3 crisp paragraphs tailored to {company}, starting "Dear {job.get('contact_name') or 'Hiring Team'},", ending "{name}".
 {DECK_SPEC.format(company=company, title=title)}"""
@@ -190,7 +191,7 @@ OUTPUT
 - email_body: 110-160 words: "Hi {first or '{first name}'}," {'' if first else '(or "Hi ' + job['company'] + ' team," since no name is known)'};
   one line on the compliment; the problem starting "From the outside, it looks like"; one real achievement with numbers from the
   resume; the 90-day goal; ask for a 15-minute call this week{(' (link: ' + cal + ')') if cal else ''} and say a tailored resume is attached.
-  No signature.
+  Greeting alone on the first line, then short paragraphs separated by a blank line. No sign-off, no signature.
 - linkedin_note: < 280 characters
 - followup_1: 40-70 words with one fresh idea; followup_2: 30-50 words, polite close. No signatures.
 - cover_letter: 180-250 words, starts "Dear {job.get('contact_name') or 'Hiring Team'},", ends with "{S.get('your_name') or prof['data'].get('name', '')}"."""

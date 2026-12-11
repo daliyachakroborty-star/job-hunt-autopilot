@@ -111,7 +111,7 @@ def test_send_one_builds_threaded_messages(monkeypatch):
     sender.send_one(S, {**db.get_job("J1"), "_kind": "followup", "_n": 1})
     fu = sent[-1]
     assert fu["Subject"] == "Re: Love what you build" and fu["In-Reply-To"] == first["Message-ID"]
-    assert "Quick idea" in fu.get_content() and "+91 90000" in fu.get_content()
+    assert "Quick idea" in fu.get_body(("plain",)).get_content() and "+91 90000" in fu.get_body(("plain",)).get_content()
     assert db.get_job("J1")["status"] == "Follow-up 1 sent"
 
 
@@ -166,7 +166,7 @@ def test_digest_and_tracker_run(monkeypatch):
     tracker.run(manual=False)
     assert len(sent_msgs) == 2
     assert sent_msgs[0]["Subject"] == "Reply from Beta: People Lead"
-    assert "The robot has stopped follow-ups" in sent_msgs[0].get_content()
+    assert "The robot has stopped follow-ups" in sent_msgs[0].get_body(("plain",)).get_content()
     assert sent_msgs[1]["Subject"] == "Job hunt today: 1 drafts to approve"
 
     sent_msgs.clear()
