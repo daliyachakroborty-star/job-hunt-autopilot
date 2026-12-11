@@ -76,7 +76,11 @@ def send_one(S: dict, j: dict) -> str:
         body = j["email_body"].strip() + (f"\n\n{sig}" if sig else "")
         name = re.sub(r"[^\w.-]+", "_", (S.get("your_name") or "Resume").strip()) + "_Resume.pdf"
         storage.ensure_file(f"resumes/{j['resume_pdf']}")
-        msg = mailer.build(S, j["contact_email"], j["email_subject"], body, config.resume_dir() / j["resume_pdf"], name)
+        deck = config.resume_dir() / f"{j['id']}-deck.pdf"
+        company = re.sub(r"[^\w.-]+", "_", str(j.get("company") or "").strip())[:40]
+        deck_name = name.replace("_Resume.pdf", f"_90-Day_SMART_Plan_{company}.pdf")
+        msg = mailer.build(S, j["contact_email"], j["email_subject"], body, config.resume_dir() / j["resume_pdf"], name,
+                           extra=[(deck, deck_name)])
     else:
         text = (j.get("followup_body") or j.get(f"followup_{j['_n']}") or "").strip()
         subj = j.get("email_subject") or "Following up"

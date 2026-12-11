@@ -65,11 +65,17 @@ def reschedule() -> None:
         return
     tz = tz_or_utc(S.get("user_timezone"))
     _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("scout_hours"), "8,13"), minute=0, timezone=tz), args=["scout"], id="scout")
-    _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("prepare_hours"), "9-17"), minute=15, timezone=tz), args=["prepare"], id="prepare")
+    days = str(S.get("prepare_days") or "mon-sat").strip().lower().replace(" ", "") or "mon-sat"
+    try:
+        CronTrigger(day_of_week=days)
+    except ValueError:
+        days = "mon-sat"
+    _sched.add_job(run_step, CronTrigger(day_of_week=days, hour=_hours(S.get("prepare_hours"), "8-16"), minute=15, timezone=tz),
+                   args=["prepare"], id="prepare")
     if settings.flag(S, "schools_enabled"):
         _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("school_hours"), "10,14"), minute=45, timezone=tz),
                        args=["schools"], id="schools")
-    _sched.add_job(run_step, CronTrigger(minute=5), args=["send"], id="send")  # every hour; recipient windows decide
+    _sched.add_job(run_step, CronTrigger(minute=0), args=["send"], id="send")  # every hour; recipient windows decide
     _sched.add_job(run_step, CronTrigger(hour=_hours(S.get("track_hours"), "8,12,16"), minute=30, timezone=tz), args=["track"], id="track")
     if settings.flag(S, "keep_awake") and sys.platform == "win32":
         _sched.add_job(keep_awake, "interval", seconds=60, id="keep_awake", next_run_time=datetime.now())

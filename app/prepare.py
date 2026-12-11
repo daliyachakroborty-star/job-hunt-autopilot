@@ -1,22 +1,39 @@
-"""Step 2: find the decision-maker, research the company, write the package and a tailored resume PDF."""
+"""Step 2: find the decision-maker, research the company, write the package, attach the resume and a SMART deck."""
 import re
+import shutil
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 
-from . import config, db, gemini, quickenrich, resume, settings, sources
+from . import config, db, deck, gemini, quickenrich, resume, settings, sources
 from .gemini import S_STR, obj
 from .scout import require_basics
 from .util import cut
 
 GENERIC_RE = r"^(careers|jobs|hr|talent|recruiting|hello|info|contact|team|people)@"
 EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
-WRITE_SCHEMA = obj({
-    **resume.TAILOR_FIELDS, "research": S_STR, "problem": S_STR, "solution": S_STR, "smart_goal": S_STR,
-    "email_subject": S_STR, "email_body": S_STR, "linkedin_note": S_STR, "followup_1": S_STR, "followup_2": S_STR,
-    "cover_letter": S_STR,
-}, ["headline", "summary", "skills", "problem", "solution", "smart_goal", "email_subject", "email_body",
-    "linkedin_note", "followup_1", "followup_2", "cover_letter"])
+_PACKAGE = {"research": S_STR, "problem": S_STR, "solution": S_STR, "smart_goal": S_STR, "email_subject": S_STR,
+            "email_body": S_STR, "linkedin_note": S_STR, "followup_1": S_STR, "followup_2": S_STR, "cover_letter": S_STR}
+_REQUIRED = ["problem", "solution", "smart_goal", "email_subject", "email_body", "linkedin_note", "followup_1",
+             "followup_2", "cover_letter"]
+WRITE_SCHEMA = obj({**resume.TAILOR_FIELDS, **_PACKAGE, **deck.DECK_FIELDS},
+                   ["headline", "summary", "skills", *_REQUIRED])
+ORIGINAL_SCHEMA = obj({**_PACKAGE, **deck.DECK_FIELDS}, [*_REQUIRED, *deck.DECK_FIELDS])
+
+
+def original_resume() -> Path | None:
+    """The resume file exactly as the user uploaded it (PDF only), or None."""
+    p = config.upload_dir() / "resume.pdf"
+    return p if p.exists() else None
+
+
+def deck_path(job_id: str) -> Path:
+    return config.resume_dir() / f"{job_id}-deck.pdf"
+
+
+def use_original(S: dict) -> bool:
+    return settings.flag(S, "attach_original_resume") and original_resume() is not None
 
 
 def find_contact(job: dict) -> dict:
@@ -64,7 +81,78 @@ def research(job: dict) -> tuple[str, str]:
     return home, news
 
 
+DECK_SPEC = """- deck_hook: 1-2 sentences, the candidate's value proposition for {company}'s {title} role.
+- deck_context: 2-3 short lines, verified facts about {company} (from COMPANY RESEARCH / JOB DESCRIPTION only).
+- deck_problem: 2-3 short lines, the people/operations bottleneck this role is hired to fix.
+- deck_thesis: 1-2 sentences, how combining people operations with well-built systems solves it from Day 1.
+- deck_proof: 3 short lines quoting exact numbers from the resume.
+- deck_skill_bridge: 2-3 short lines showing how the candidate's skills solve {company}'s priorities, bridging any gap honestly.
+- deck_smart_30 / deck_smart_60 / deck_smart_90: 2 short lines each for Days 1-30, 31-60, 61-90 (specific, measurable).
+- deck_smart_kpi: 1 line with 2-3 measurable 90-day KPIs.
+- deck_remote_edge: 2 short lines on async documentation, self-built tooling and time-zone overlap (only if true per resume).
+- deck_contact_cta: 1 short line inviting a 15-minute intro call.
+Put each deck line on its own line (newline-separated), no bullet symbols."""
+
+
+def write_package_original(S: dict, prof: dict, job: dict, home: str, news: str) -> dict:
+    """The Zapier 'thinker' package: email + follow-ups + cover letter + 5-slide SMART deck. Resume is not changed."""
+    first = (job.get("contact_name") or "").split(" ")[0]
+    cal = S.get("calendar_link") or ""
+    name = S.get("your_name") or prof["data"].get("name", "")
+    company, title = job["company"], job["title"]
+    cv = prof.get("resume_text") or resume.as_text(prof["data"])
+    greet = f"Hi {first}," if first else f"Hi {company} team,"
+    prompt = f"""You are preparing an executive, thinker-grade job application package AND a 5-slide 90-Day SMART Pitch Deck for {name}.
+
+ZERO-MISTAKE & STRICT TRUTH RULES
+1. Only state facts, metrics, tools, employers, degrees and projects that appear in the CANDIDATE RESUME, and company facts from
+   COMPANY RESEARCH / JOB DESCRIPTION. Never invent metrics, years of experience, client names or tools.
+2. Never output placeholders like [Name] or [Company]. Double-check the spelling of "{company}", the recipient's name and every number.
+3. Plain text, no markdown, no emojis, no em dashes. Thoughtful founder/operator tone, no fake urgency.
+
+CANDIDATE RESUME (attached to the email exactly as it is; do not rewrite it):
+{cut(cv, 12000)}
+{('EXTRA FACTS: ' + S['extra_facts']) if S.get('extra_facts') else ''}
+
+TARGET ROLE (fit score {job.get('fit_score') or 'unscored'}/100): {title} at {company} ({job.get('location')})
+Company domain: {job.get('company_domain') or 'unknown'}
+Why it fits: {job.get('why_fit') or 'see resume'}
+Known gaps / stretch notes: {job.get('gaps') or 'none noted'}
+Job description: {cut(job.get('description'), 3500)}
+Company research - homepage: {home or '(not available)'}
+Company research - news: {news or '(none found)'}
+Recipient: {job.get('contact_name') or '(unknown)'} {('- ' + job['contact_title']) if job.get('contact_title') else ''}
+Calendar link: {cal or 'none'}
+
+THINKER + SKILL-BRIDGE STRATEGY
+Even if the role is a stretch (fit under 70) or asks for more years, write like a sharp systems thinker and builder: diagnose the
+operational bottleneck the company is hiring to fix, then lead with the strongest transferable builder proof from the resume (with
+its exact numbers) so the reader sees high-leverage execution over raw years.
+
+OUTPUT
+- research: 2-4 short lines on the company (what they do, stage, news, hiring signal).
+- problem: 1-2 sentences starting "From the outside, it looks like..." grounded in the research.
+- solution: 1-2 sentences citing proof and numbers from the resume that bridge any gap.
+- smart_goal: 1-2 sentences starting "In my first 90 days I would aim to..." (concrete, measurable).
+- email_subject: 4-9 words, a genuine specific insight or compliment grounded in the research.
+- email_body: 130-185 words, plain text: (a) "{greet}" (b) one sharp opening showing you studied {company}
+  (c) the bottleneck ("From the outside, it looks like...") (d) skill proof and transferable edge with resume numbers
+  (e) the 90-day SMART outcome (f) calm ask for a 15-minute conversation this week{f' ({cal})' if cal else ''}, noting that the
+  resume and a concise 5-slide 90-Day SMART Plan deck for {company} are attached. No signature.
+- linkedin_note: under 275 characters.
+- followup_1: 45-75 words, one fresh operational idea and a polite ask. No signature.
+- followup_2: 30-50 words, respectful close ("I won't follow up again; if someone else owns this, I'd be grateful for a pointer."). No signature.
+- cover_letter: 3 crisp paragraphs tailored to {company}, starting "Dear {job.get('contact_name') or 'Hiring Team'},", ending "{name}".
+{DECK_SPEC.format(company=company, title=title)}"""
+    data = gemini.generate_json(prompt, ORIGINAL_SCHEMA, model=S.get("gemini_model_writing"), temperature=0.6)
+    if not isinstance(data, dict) or not data.get("email_body"):
+        raise gemini.GeminiError("The AI returned an incomplete answer.")
+    return data
+
+
 def write_package(S: dict, prof: dict, job: dict, home: str, news: str) -> dict:
+    if use_original(S):
+        return write_package_original(S, prof, job, home, news)
     first = (job.get("contact_name") or "").split(" ")[0]
     cal = S.get("calendar_link") or ""
     prompt = f"""Write a job application package for the candidate below.
@@ -106,6 +194,8 @@ OUTPUT
 - linkedin_note: < 280 characters
 - followup_1: 40-70 words with one fresh idea; followup_2: 30-50 words, polite close. No signatures.
 - cover_letter: 180-250 words, starts "Dear {job.get('contact_name') or 'Hiring Team'},", ends with "{S.get('your_name') or prof['data'].get('name', '')}"."""
+    if settings.flag(S, "attach_smart_deck"):
+        prompt += "\n" + DECK_SPEC.format(company=job["company"], title=job["title"])
     data = gemini.generate_json(prompt, WRITE_SCHEMA, model=S.get("gemini_model_writing"), temperature=0.6)
     if not isinstance(data, dict) or not data.get("email_body"):
         raise gemini.GeminiError("The AI returned an incomplete answer.")
@@ -162,7 +252,21 @@ def prepare_one(S: dict, prof: dict, job: dict) -> str:
                       status="AI error", notes=" · ".join(n for n in notes + [f"writing failed: {e}"] if n))
         return f"{job['company']}: AI error"
     pdf = config.resume_dir() / f"{jid}.pdf"
-    resume.render_pdf(resume.apply_tailoring(prof["data"], pkg), pdf)
+    config.resume_dir().mkdir(parents=True, exist_ok=True)
+    if use_original(S):
+        shutil.copyfile(original_resume(), pdf)  # the user's resume, byte for byte
+    else:
+        resume.render_pdf(resume.apply_tailoring(prof["data"], pkg), pdf)
+    deck_path(jid).unlink(missing_ok=True)  # never send a deck left over from an earlier run
+    if settings.flag(S, "attach_smart_deck") and pkg.get("deck_hook"):
+        name = S.get("your_name") or prof["data"].get("name", "")
+        meta = (f"{job['contact_name']}" + (f" ({job['contact_title']})" if job.get("contact_title") else "")) \
+            if job.get("contact_name") else f"{job['company']} Hiring Team"
+        contact = (S.get("signature") or name).strip()
+        try:
+            deck.render(deck_path(jid), pkg, name, job["company"], job["title"], meta, contact)
+        except Exception as e:  # a deck problem must never block the application
+            notes.append(f"deck not made: {e}")
     status = "Ready for review" if job.get("contact_email") else "No contact found"
     db.update_job(jid, contact_name=job.get("contact_name"), contact_title=job.get("contact_title"), contact_linkedin=job.get("contact_linkedin"),
                   contact_email=job.get("contact_email"), email_confidence=job.get("email_confidence"), company_domain=job.get("company_domain"),

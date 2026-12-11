@@ -7,6 +7,13 @@ from app.util import job_id, parse_hours, title_words_from_roles
 from .conftest import SAMPLE_RESUME
 
 
+def _today(h, m, tz=None):
+    """A time today: the tracker compares against events stamped with the real clock."""
+    from app.util import tz_or_utc
+    zone = tz or tz_or_utc("Asia/Kolkata")
+    d = datetime.now(zone).date()
+    return datetime(d.year, d.month, d.day, h, m, tzinfo=tz)
+
 def base_settings(**over):
     S = {s[1]: s[4] for s in settings.SPEC}
     S.update(user_timezone="Asia/Kolkata", your_email="me@example.com", your_name="Asha Rao", smtp_password="x")
@@ -155,7 +162,7 @@ def test_digest_and_tracker_run(monkeypatch):
     monkeypatch.setattr(mailer, "imap_open", lambda S: object())
     monkeypatch.setattr(mailer, "check_thread", lambda m, contact, since: {"kind": "reply", "from": "hr@beta.com", "snippet": "Let us chat"})
     monkeypatch.setattr(mailer, "send", lambda S, msg: sent_msgs.append(msg))
-    monkeypatch.setattr(tracker, "local_now", lambda tz=None: datetime(2026, 12, 10, 8, 30))
+    monkeypatch.setattr(tracker, "local_now", lambda tz=None: _today(8, 30))
     tracker.run(manual=False)
     assert len(sent_msgs) == 2
     assert sent_msgs[0]["Subject"] == "Reply from Beta: People Lead"
@@ -163,12 +170,12 @@ def test_digest_and_tracker_run(monkeypatch):
     assert sent_msgs[1]["Subject"] == "Job hunt today: 1 drafts to approve"
 
     sent_msgs.clear()
-    monkeypatch.setattr(tracker, "local_now", lambda tz=None: datetime(2026, 12, 10, 12, 30))
+    monkeypatch.setattr(tracker, "local_now", lambda tz=None: _today(12, 30))
     tracker.run(manual=False)
     assert sent_msgs == []
 
     # a second morning check the same day must not send a second digest
-    monkeypatch.setattr(tracker, "local_now", lambda tz=None: datetime(2026, 12, 10, 9, 30))
+    monkeypatch.setattr(tracker, "local_now", lambda tz=None: _today(9, 30))
     tracker.run(manual=False)
     assert sent_msgs == []
 
@@ -178,9 +185,9 @@ def test_digest_once_per_day(monkeypatch):
     settings.set_many(dict(user_timezone="Asia/Kolkata", daily_digest="1"))
     S = settings.get_all()
     tz = tz_or_utc("Asia/Kolkata")
-    monkeypatch.setattr(tracker, "local_now", lambda t=None: datetime(2026, 12, 10, 5, 0, tzinfo=tz))
+    monkeypatch.setattr(tracker, "local_now", lambda t=None: _today(5, 0, tz))
     assert not tracker._digest_due(S)                           # too early
-    monkeypatch.setattr(tracker, "local_now", lambda t=None: datetime(2026, 12, 10, 16, 30, tzinfo=tz))
+    monkeypatch.setattr(tracker, "local_now", lambda t=None: _today(16, 30, tz))
     assert tracker._digest_due(S)                               # first check of the day, even in the afternoon
     db.log("digest", "x")
     assert not tracker._digest_due(S)

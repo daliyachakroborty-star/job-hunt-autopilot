@@ -7,7 +7,8 @@
   <span class="pill {{ (j.status or '').split(' ')[0] }}">{{ j.status }}</span>
   <span class="muted">Fit <b>{{ j.fit_score }}</b> · {{ j.location }}{% if j.pay %} · {{ j.pay }}{% endif %} · their time now: {{ their_time }}</span>
   {% if j.job_url %}<a class="btn ghost" href="{{ j.job_url }}" target="_blank" rel="noopener">Job post ↗</a>{% endif %}
-  {% if j.resume_pdf %}<a class="btn ghost" href="/jobs/{{ j.id }}/resume.pdf" target="_blank">Tailored resume PDF</a>{% endif %}
+  {% if j.resume_pdf %}<a class="btn ghost" href="/jobs/{{ j.id }}/resume.pdf" target="_blank">Resume PDF</a>{% endif %}
+  {% if has_deck %}<a class="btn ghost" href="/jobs/{{ j.id }}/deck.pdf" target="_blank">90-Day SMART deck</a>{% endif %}
 </div>
 <div class="two">
 <div>
@@ -24,7 +25,7 @@
     <input type="hidden" name="contact_linkedin" value="{{ j.contact_linkedin or '' }}">
     <label>Subject</label><input type="text" name="email_subject" value="{{ j.email_subject or '' }}">
     <label>Email</label><textarea class="big" name="email_body">{{ j.email_body or '' }}</textarea>
-    <div class="help">Your signature is added automatically. {% if j.resume_pdf %}The tailored resume is attached.{% endif %}</div>
+    <div class="help">Your signature is added automatically. {% if j.resume_pdf %}The resume is attached{% if has_deck %}, plus the SMART deck{% endif %}.{% endif %}</div>
     <label>Follow-up 1</label><textarea name="followup_1">{{ j.followup_1 or '' }}</textarea>
     <label>Follow-up 2</label><textarea name="followup_2">{{ j.followup_2 or '' }}</textarea>
     {% if j.status == "Follow-up ready" %}<label>Next follow-up (queued)</label><textarea name="followup_body">{{ j.followup_body or '' }}</textarea>{% endif %}

@@ -379,7 +379,7 @@ def job_page(request: Request, jid: str):
     _, cur = money.min_ctc_annual(S)
     j["pay"] = pay_label(j, cur)
     events = db.query("SELECT * FROM events WHERE job_id=? ORDER BY id DESC LIMIT 20", (jid,))
-    return page(request, "job.html", j=j, statuses=db.STATUSES, events=events, their_time=sender.local_time_for(j, S),
+    return page(request, "job.html", j=j, statuses=db.STATUSES, events=events, has_deck=prepare.deck_path(j["id"]).exists(), their_time=sender.local_time_for(j, S),
                 need_ok=settings.flag(S, "require_approval"))
 
 
@@ -441,6 +441,16 @@ def job_resume(jid: str):
         return back(f"/jobs/{jid}", "No tailored resume yet.")
     name = f"Resume - {j['company']}.pdf".replace("/", " ")
     return FileResponse(config.resume_dir() / j["resume_pdf"], media_type="application/pdf", filename=name)
+
+
+@app.get("/jobs/{jid}/deck.pdf")
+def job_deck(jid: str):
+    j = db.get_job(jid)
+    p = prepare.deck_path(jid)
+    if not j or not p.exists():
+        return back(f"/jobs/{jid}", "No SMART deck yet.")
+    name = f"90-Day SMART Plan - {j['company']}.pdf".replace("/", " ")
+    return FileResponse(p, media_type="application/pdf", filename=name)
 
 
 @app.get("/healthz")
