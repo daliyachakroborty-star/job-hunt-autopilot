@@ -58,8 +58,20 @@ SPEC = [
     # ---------------- schools ----------------
     ("schools", "schools_enabled", "Apply to schools too", "bool", "1",
      "Finds principals at schools in the cities below and emails them your school resume.", None),
-    ("schools", "school_cities", "Cities", "text", "Kolkata, Bengaluru, New Delhi, Gurugram, Noida, Mumbai, Pune, Hyderabad",
-     "Comma separated. Searched in turn.", None),
+    ("schools", "school_cities", "Only these cities (optional)", "text", "",
+     "Blank = all of India (residential schools are often outside big cities). Comma separated.", None),
+    ("schools", "school_min_staff", "Minimum school size (staff)", "number", "100",
+     "Bigger schools usually pay in lakhs. Schools in 'Top schools' below are always included.", None),
+    ("schools", "school_top_names", "Top schools (always target)", "textarea",
+     "Doon School, Welham, Mayo College, Woodstock School, Lawrence School, Scindia School, Daly College, Bishop Cotton, "
+     "La Martiniere, Modern School, Sanskriti School, Vasant Valley, Shiv Nadar School, Pathways, Heritage School, "
+     "Step by Step, The British School, American Embassy School, American School of Bombay, Dhirubhai Ambani International, "
+     "Cathedral and John Connon, Bombay International School, Oberoi International, Ecole Mondiale, Oakridge, Indus International, "
+     "Mallya Aditi, Inventure Academy, Stonehill, Canadian International School, Neerja Modi, Mahindra United World College, "
+     "Woodstock, Kodaikanal International, Good Shepherd International, Hebron School, Sherwood College, St. Paul's School Darjeeling, "
+     "Mount Hermon, Pinegrove, Rishi Valley, The Valley School, Calcutta International School, La Martiniere Calcutta, "
+     "Delhi Public School, DPS International, The Hyderabad Public School, Chirec, Genesis Global, GD Goenka, Podar International",
+     "Comma separated. Names here are searched first in their own round and skip the size rule.", None),
     ("schools", "schools_per_run", "Schools added per run", "number", "4", "Runs twice a day (10:45 and 14:45).", None),
     ("schools", "school_hours", "Find schools at (hours)", "text", "10,14", "Your local hours. Runs at :45.", None),
     ("schools", "school_subject", "Email subject", "text", "Application for a teaching position – {your_name}",

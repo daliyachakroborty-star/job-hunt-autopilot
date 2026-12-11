@@ -59,6 +59,46 @@ def write(S: dict, school: str, city: str, contact_name: str, contact_title: str
             "followup_1": t("school_followup_1"), "followup_2": t("school_followup_2")}
 
 
+# Premium schools pay in lakhs: international curricula, big ICSE/CBSE schools and residential (boarding) schools.
+LANES = [
+    ("international", {"bio_li": ["International Baccalaureate", "IB World School", "IGCSE", "Cambridge International",
+                                  "international school"]}),
+    ("residential", {"bio_li": ["boarding school", "residential school", "boarding"]}),
+    ("top schools", None),  # company_name from Settings > Schools > Top schools
+    ("icse", {"bio_li": ["ICSE", "ISC", "CISCE"]}),
+    ("cbse", {"bio_li": ["CBSE"]}),
+]
+SMALL_OR_EARLY = re.compile(r"\b(pre-?school|play ?school|kindergarten|early years|montessori|daycare|nursery|kids)\b", re.I)
+
+
+def _staff(p: dict) -> int:
+    """Lower bound of QuickEnrich's employee_count label ('250 - 499' -> 250, '< 5' -> 0)."""
+    m = re.match(r"\s*(\d[\d,]*)", quickenrich.clean(p.get("employee_count")))
+    return int(m.group(1).replace(",", "")) if m else 0
+
+
+def _top_names(S: dict) -> list[str]:
+    return [x.strip() for x in str(S.get("school_top_names") or "").split(",") if x.strip()]
+
+
+def _is_top(name: str, tops: list[str]) -> bool:
+    n = name.lower()
+    return any(t.lower() in n for t in tops)
+
+
+def _city(p: dict) -> str:
+    loc = quickenrich.clean(p.get("locality") or p.get("city"))
+    first = loc.split(",")[0].strip()
+    return "" if first.lower() in ("india", "united states", "") else first.title()
+
+
+def premium(S: dict, p: dict) -> bool:
+    name = quickenrich.clean(p.get("company_name"))
+    if not name or not SCHOOL_NAME.search(name) or SMALL_OR_EARLY.search(name):
+        return False
+    return _is_top(name, _top_names(S)) or _staff(p) >= int(settings.num(S, "school_min_staff", 100))
+
+
 def run(manual: bool = False) -> str:
     S = settings.get_all()
     if not settings.flag(S, "schools_enabled"):
@@ -68,36 +108,48 @@ def run(manual: bool = False) -> str:
     if not (config.resume_dir() / RESUME_FILE).exists():
         return "Add your school resume first."
     want = int(settings.num(S, "schools_per_run", 4))
-    cities = _cities(S) or ["Kolkata"]
+    cities = _cities(S)  # blank = all of India
+    tops = _top_names(S)
     known = {r["company_domain"] for r in db.query("SELECT company_domain FROM jobs WHERE company_domain <> ''")}
     added, notes = [], []
-    start = int(settings.num(S, "school_city_index", 0)) % len(cities)
-    for k in range(len(cities)):
+    start = int(settings.num(S, "school_lane_index", 0)) % len(LANES)
+    for k in range(len(LANES)):
         if len(added) >= want:
             break
-        city = cities[(start + k) % len(cities)]
-        for page in range(1, 6):
+        li = (start + k) % len(LANES)
+        lane, extra = LANES[li]
+        if extra is None:
+            if not tops:
+                continue
+            extra = {"company_name": tops}
+        page_key = f"school_page_{lane.replace(' ', '_')}"
+        page0 = int(settings.num(S, page_key, 1)) or 1
+        page = page0
+        for page in range(page0, page0 + 5):
             if len(added) >= want:
                 break
-            res = quickenrich.search(S, {
-                "industry_linkedin": {"include": INDUSTRIES, "exclude": []},
-                "title": {"include": TITLES, "exclude": EXCLUDE},
-                "locality": {"include": [city], "exclude": []},
-                "country_code": {"include": ["IN"], "exclude": []},
-                "has_email": True, "page": page, "per_page": 25})
-            people = res.get("data") or []
+            body = {"industry_linkedin": {"include": INDUSTRIES, "exclude": []},
+                    "title": {"include": TITLES, "exclude": EXCLUDE},
+                    "country_code": {"include": ["IN"], "exclude": []},
+                    "has_email": True, "page": page, "per_page": 25,
+                    **{f: {"include": v, "exclude": []} for f, v in extra.items()}}
+            if cities:
+                body["locality"] = {"include": cities, "exclude": []}
+            people = quickenrich.search(S, body).get("data") or []
             if not people:
+                page = 0  # this lane is used up: start it again from page 1 next time
                 break
             by_school: dict[str, list] = {}
             for p in people:
                 d = _domain(p)
-                if d and d not in known and SCHOOL_NAME.search(quickenrich.clean(p.get("company_name"))):
+                if d and d not in known and premium(S, p):
                     by_school.setdefault(d, []).append(p)
-            for d, ps in by_school.items():
+            for d, ps in sorted(by_school.items(), key=lambda kv: -max(_staff(p) for p in kv[1])):
                 if len(added) >= want:
                     break
                 best = sorted(ps, key=lambda p: quickenrich.rank(p, TITLES))[0]
                 school = quickenrich.clean(best.get("company_name")) or d
+                city = next((_city(p) for p in ps if _city(p)), "")
                 job = {"id": f"school-{d}", "company": school}
                 c = {}
                 try:
@@ -107,22 +159,25 @@ def run(manual: bool = False) -> str:
                 email = c.get("contact_email", "")
                 conf = c.get("email_confidence", "")
                 cname, ctitle = c.get("contact_name", ""), c.get("contact_title") or quickenrich.clean(best.get("title"))
+                ctitle = re.sub(r"[\s\ufffd]+", " ", ctitle).strip(" -|")
                 if not conf.startswith("verified ("):
                     office = quickenrich.clean(best.get("home_page_email"))
                     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", office, re.I) or re.search(r"admission|alumni|noreply", office, re.I):
                         continue
                     email, conf, cname, ctitle = office, "school office email", "", ctitle
                 pdf = f"school-{d}.pdf"
-                shutil.copyfile(config.resume_dir() / RESUME_FILE, config.resume_dir() / pdf)
+                shutil.copyfile(config.resume_dir() / RESUME_FILE, config.resume_dir() / pdf)  # the CV, unchanged
                 pkg = write(S, school, city, cname, ctitle)
                 db.insert_job(dict(
-                    id=job["id"], source="Schools (QuickEnrich)", title="Geography / Social Science Teacher (PGT/TGT)",
-                    company=school, company_domain=d, location=city, recipient_timezone="Asia/Kolkata",
-                    role_track="school", company_type="School", fit_score="75", status="Ready for review",
+                    id=job["id"], source=f"Schools (QuickEnrich: {lane})", title="Geography / Social Science Teacher (PGT/TGT)",
+                    company=school, company_domain=d, location=city or "India", recipient_timezone="Asia/Kolkata",
+                    role_track="school", company_type=f"School: {lane}, {quickenrich.clean(best.get('employee_count'))} staff",
+                    fit_score="75", status="Ready for review",
                     contact_name=cname, contact_title=ctitle, contact_linkedin=quickenrich.clean(best.get("employee_linkedin")),
                     contact_email=email, email_confidence=conf, resume_pdf=pdf, job_url=f"https://{d}",
                     notes=" · ".join(notes), **pkg))
                 known.add(d)
-                added.append(f"{school} ({city})")
-        settings.set_many({"school_city_index": str((start + k + 1) % len(cities))})
+                added.append(f"{school} ({lane})")
+        nxt = 1 if page == 0 else (page if len(added) >= want else page + 1)
+        settings.set_many({page_key: str(nxt), "school_lane_index": str((li + 1) % len(LANES))})
     return f"Queued {len(added)} school applications" + (": " + "; ".join(added) if added else ".")
