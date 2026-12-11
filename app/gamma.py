@@ -21,8 +21,22 @@ class GammaError(Exception):
     pass
 
 
+def started_today(today: str | None = None) -> int:
+    today = today or datetime.now(timezone.utc).date().isoformat()
+    n = 0
+    for f in config.resume_dir().glob("*-gamma.json"):
+        try:
+            n += json.loads(f.read_text(encoding="utf-8")).get("started", "").startswith(today)
+        except Exception:
+            pass
+    return n
+
+
 def enabled(S: dict) -> bool:
-    return bool(str(S.get("gamma_api_key") or "").strip()) and settings.flag(S, "attach_smart_deck")
+    """Gamma key set, decks on, and today's Gamma deck limit not reached (then the built-in deck is used)."""
+    if not (str(S.get("gamma_api_key") or "").strip() and settings.flag(S, "attach_smart_deck")):
+        return False
+    return started_today() < int(settings.num(S, "gamma_decks_per_day", 4))
 
 
 def _headers(S: dict) -> dict:

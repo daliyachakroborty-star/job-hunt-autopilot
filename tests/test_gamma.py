@@ -112,3 +112,16 @@ def test_no_contact_jobs_are_retried_by_company_name(monkeypatch):
     assert j["status"] == "Ready for review" and j["contact_email"] == "ana@cribl.io" and j["company_domain"] == "cribl.io"
     assert j["email_body"].startswith("Hi Ana,") and j["followup_1"].startswith("Hi Ana,")
     assert prepare.retry_contacts(settings.get_all(), today="2026-12-12") == []  # once a day only
+
+
+def test_daily_gamma_limit(monkeypatch):
+    config.ensure_dirs()
+    for f in config.resume_dir().glob("*-gamma.json"):
+        f.unlink()
+    settings.set_many(dict(gamma_api_key="k", attach_smart_deck="1", gamma_decks_per_day="2"))
+    now = datetime.now(timezone.utc).isoformat()
+    for i in range(2):
+        gamma._save(f"L{i}", {"generationId": "g", "status": "completed", "started": now})
+    assert not gamma.enabled(settings.get_all())
+    settings.set_many(dict(gamma_decks_per_day="3"))
+    assert gamma.enabled(settings.get_all())

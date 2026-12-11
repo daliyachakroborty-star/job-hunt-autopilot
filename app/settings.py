@@ -109,6 +109,8 @@ SPEC = [
     ("sending", "gamma_api_key", "Gamma API key (optional)", "password", "",
      "Paste a key from gamma.app > Settings > API keys and Gamma designs each SMART deck (uses your Gamma credits). "
      "Blank = the app's built-in deck. Stored only in your local database.", None),
+    ("sending", "gamma_decks_per_day", "Max Gamma decks per day", "number", "4",
+     "Each Gamma deck uses about 40-55 credits. After this many in a day the app's built-in deck is attached instead.", None),
     ("sending", "gamma_quality", "Gamma deck quality", "select", "standard",
      "lite uses the fewest credits; max needs a plan that includes it.", ["lite", "standard", "max"]),
     ("sending", "gamma_theme_id", "Gamma theme id (optional)", "text", "",
