@@ -2,7 +2,7 @@
 import re
 from datetime import datetime, timezone
 
-from . import config, db, layout, mailer, settings, storage
+from . import config, db, gamma, layout, mailer, settings, storage
 from .util import hm_minutes, local_now, parse_iso, tz_or_utc, valid_tz
 
 VALID_EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}$", re.I)
@@ -47,6 +47,8 @@ def pick(S: dict, jobs: list[dict], now: datetime | None = None) -> list[dict]:
             continue
         if status == "Ready for review" and (str(j.get("approved")) == "1" or not need_ok):
             if not (j.get("email_subject") and j.get("email_body") and j.get("resume_pdf")):
+                continue
+            if gamma.waiting(j["id"]):  # its Gamma deck is still being designed
                 continue
             kind, n = "first", 0
         elif status == "Follow-up ready":
@@ -104,6 +106,10 @@ def send_one(S: dict, j: dict) -> str:
 def run(manual: bool = False) -> str:
     S = settings.get_all()
     mailer.check_config(S)
+    try:
+        gamma.sync(S)
+    except Exception as e:  # never let Gamma stop the sending
+        db.log("gamma", f"Gamma check failed: {str(e)[:150]}")
     chosen = pick(S, db.query("SELECT * FROM jobs"))
     if not chosen:
         return "Nothing to send right now (needs approval, recipient's working hours, or daily limit reached)."

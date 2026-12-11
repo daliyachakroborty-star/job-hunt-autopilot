@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import config, db, deck, gemini, quickenrich, resume, settings, sources
+from . import config, db, deck, gamma, gemini, quickenrich, resume, settings, sources
 from .gemini import S_STR, obj
 from .scout import require_basics
 from .util import cut
@@ -259,6 +259,7 @@ def prepare_one(S: dict, prof: dict, job: dict) -> str:
     else:
         resume.render_pdf(resume.apply_tailoring(prof["data"], pkg), pdf)
     deck_path(jid).unlink(missing_ok=True)  # never send a deck left over from an earlier run
+    gamma.clear(jid)
     if settings.flag(S, "attach_smart_deck") and pkg.get("deck_hook"):
         name = S.get("your_name") or prof["data"].get("name", "")
         meta = (f"{job['contact_name']}" + (f" ({job['contact_title']})" if job.get("contact_title") else "")) \
@@ -268,6 +269,11 @@ def prepare_one(S: dict, prof: dict, job: dict) -> str:
             deck.render(deck_path(jid), pkg, name, job["company"], job["title"], meta, contact)
         except Exception as e:  # a deck problem must never block the application
             notes.append(f"deck not made: {e}")
+        if gamma.enabled(S):  # Gamma designs the deck; the built-in PDF above stays as the fallback
+            try:
+                gamma.start(S, jid, pkg, name, job["company"], job["title"], meta, contact)
+            except gamma.GammaError as e:
+                notes.append(f"Gamma deck not started: {str(e)[:160]}")
     status = "Ready for review" if job.get("contact_email") else "No contact found"
     db.update_job(jid, contact_name=job.get("contact_name"), contact_title=job.get("contact_title"), contact_linkedin=job.get("contact_linkedin"),
                   contact_email=job.get("contact_email"), email_confidence=job.get("email_confidence"), company_domain=job.get("company_domain"),

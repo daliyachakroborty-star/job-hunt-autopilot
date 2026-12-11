@@ -106,6 +106,13 @@ SPEC = [
      "On = your uploaded PDF is sent unchanged. Off = the AI builds a tailored resume for each job.", None),
     ("sending", "attach_smart_deck", "Attach a 5-slide 90-Day SMART Plan deck (PDF)", "bool", "1",
      "Made for each company and role from the research and your resume.", None),
+    ("sending", "gamma_api_key", "Gamma API key (optional)", "password", "",
+     "Paste a key from gamma.app > Settings > API keys and Gamma designs each SMART deck (uses your Gamma credits). "
+     "Blank = the app's built-in deck. Stored only in your local database.", None),
+    ("sending", "gamma_quality", "Gamma deck quality", "select", "standard",
+     "lite uses the fewest credits; max needs a plan that includes it.", ["lite", "standard", "max"]),
+    ("sending", "gamma_theme_id", "Gamma theme id (optional)", "text", "",
+     "Leave blank for Gamma's default look, or paste a theme id from your Gamma workspace.", None),
     ("sending", "daily_send_limit", "Max emails per day", "number", "15", "Keep a normal Gmail at 20 or less.", None),
     ("sending", "sends_per_hour", "Max emails per hour", "number", "3", "", None),
     ("sending", "send_window_start", "Earliest send time (recipient's clock)", "text", "08:00", "", None),
