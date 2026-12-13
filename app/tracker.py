@@ -67,10 +67,12 @@ def digest_text(S: dict) -> tuple[str, str]:
     waiting = sum(1 for j in jobs if j["status"] in WAITING_STATUSES)
     queued = sum(1 for j in jobs if j["status"] in QUEUED_STATUSES)
     closed = sum(1 for j in jobs if j["status"] in CLOSED_STATUSES)
+    auto = not settings.flag(S, "require_approval")
     L = [
         "Good morning! Here is your job hunt today.",
         "",
-        f"Waiting for your approval: {len(ready)}",
+        (f"Applications queued (they send automatically in working hours): {len(ready)}" if auto
+         else f"Waiting for your approval: {len(ready)}"),
     ]
     L += [f"  - {j['company']}: {j['title']} (fit {j['fit_score']}){_guessed_tag(j)}" for j in ready[:15]]
     L += [
@@ -84,6 +86,8 @@ def digest_text(S: dict) -> tuple[str, str]:
     ]
     if app_url := os.environ.get("APP_URL", "").strip().rstrip("/"):
         L += ["", f"Open dashboard: {app_url}"]
+    if auto:
+        return f"Job hunt today: {len(sent_y)} sent yesterday, {len(ready)} queued", "\n".join(L)
     return f"Job hunt today: {len(ready)} drafts to approve", "\n".join(L)
 
 

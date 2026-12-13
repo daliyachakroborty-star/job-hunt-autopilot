@@ -154,6 +154,10 @@ def test_digest_and_tracker_run(monkeypatch):
                        fit_score="88", email_confidence="pattern", notes="guessed pattern"))
     db.insert_job(dict(id="S1", title="People Lead", company="Beta", status="Sent", contact_email="hr@beta.com",
                        sent_at="2026-12-01T05:00:00+00:00", last_sent_at="2026-12-01T05:00:00+00:00", followups_sent="0"))
+    settings.set_many(dict(require_approval="0"))
+    subj, body = tracker.digest_text(settings.get_all())
+    assert subj == "Job hunt today: 0 sent yesterday, 1 queued" and "draft" not in body.lower()
+    settings.set_many(dict(require_approval="1"))
     subj, body = tracker.digest_text(settings.get_all())
     assert subj == "Job hunt today: 1 drafts to approve"
     assert "Good morning! Here is your job hunt today." in body and "[guessed email]" in body
