@@ -8,7 +8,7 @@ import httpx
 UA = {"User-Agent": "Mozilla/5.0 (compatible; JobHuntAutopilot/0.1; +https://github.com/)",
       "Accept": "application/json, application/rss+xml, application/atom+xml, application/xml, text/xml, */*"}
 
-TYPES = ["remoteok", "himalayas", "jobicy", "remotive", "rss", "lever", "greenhouse", "ashby", "json"]
+TYPES = ["remoteok", "himalayas", "jobicy", "remotive", "rss", "lever", "greenhouse", "ashby", "workable", "json"]
 
 DEFAULT_SOURCES = [
     ("RemoteOK", "remoteok", "https://remoteok.com/api", 1, "", "Global remote jobs, often with salary."),
@@ -21,6 +21,10 @@ DEFAULT_SOURCES = [
     ("NoDesk", "rss", "https://nodesk.co/remote-jobs/index.xml", 1, "", "Remote jobs digest."),
     ("Jobicy: HR", "jobicy", "https://jobicy.com/api/v2/remote-jobs?count=40&industry=hr", 1, "", "HR and recruiting only."),
     ("Himalayas: people operations", "himalayas", "https://himalayas.app/jobs/api?limit=30&q=people+operations", 1, "", ""),
+    ("Workable: HR remote India", "workable", "https://jobs.workable.com/api/v1/jobs?query=hr&location=India&workplace=remote", 1, "", "Free Workable job search. Change query= / location= to suit."),
+    ("Workable: recruiter remote India", "workable", "https://jobs.workable.com/api/v1/jobs?query=recruiter&location=India&workplace=remote", 1, "", ""),
+    ("Workable: talent acquisition remote India", "workable", "https://jobs.workable.com/api/v1/jobs?query=talent%20acquisition&location=India&workplace=remote", 1, "", ""),
+    ("Workable: people operations remote India", "workable", "https://jobs.workable.com/api/v1/jobs?query=people%20operations&location=India&workplace=remote", 1, "", ""),
     ("Google Alert (paste your RSS link)", "rss", "", 0, "",
      'google.com/alerts -> e.g. site:linkedin.com/jobs "your role" your-country -> Show options -> Deliver to: RSS feed -> copy the RSS link here.'),
     ("Company on Lever (example)", "lever", "https://api.lever.co/v0/postings/COMPANY?mode=json", 0, "", "Replace COMPANY with the name in jobs.lever.co/COMPANY."),
@@ -135,6 +139,17 @@ def parse(type_: str, body, url: str) -> list[dict]:
                              description=j.get("descriptionPlain") or strip_html(j.get("descriptionHtml")),
                              salary=(j.get("compensation") or {}).get("compensationTierSummary") or "",
                              remote=bool(j.get("isRemote")) or "remote" in f"{loc} {j.get('workplaceType', '')}".lower()))
+    elif type_ == "workable":
+        for j in data.get("jobs", []):
+            if j.get("state", "published") != "published":
+                continue
+            loc = j.get("location") or {}
+            place = ", ".join(x for x in [loc.get("city"), loc.get("countryName")] if x)
+            remote = j.get("workplace") == "remote" or "TELECOMMUTE" in (j.get("locations") or [])
+            co = j.get("company") or {}
+            jobs.append(dict(title=j.get("title"), company=co.get("title"), location=(f"Remote ({place})" if remote else place) or "Remote",
+                             url=j.get("url"), description=strip_html(" ".join(str(j.get(k) or "") for k in ("description", "requirementsSection"))),
+                             remote=remote))
     else:
         items = data if isinstance(data, list) else (data.get("jobs") or data.get("data") or data.get("results") or data.get("items") or [])
         for j in items:

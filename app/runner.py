@@ -95,7 +95,8 @@ def start() -> None:
     global _sched
     if _sched:
         return
-    _sched = BackgroundScheduler(job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 1800})
+    # misfire grace 6h: a run missed while the PC slept (scout, prepare, track) still happens once when it wakes
+    _sched = BackgroundScheduler(job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 6 * 3600})
     _sched.start()
     reschedule()
 

@@ -41,8 +41,10 @@ EDITABLE = ["contact_name", "contact_title", "contact_email", "contact_linkedin"
 
 def seed() -> None:
     db.init()
-    if not db.one("SELECT id FROM sources LIMIT 1"):
-        for name, type_, url, active, hours, notes in sources.DEFAULT_SOURCES:
+    first = not db.one("SELECT id FROM sources LIMIT 1")
+    for name, type_, url, active, hours, notes in sources.DEFAULT_SOURCES:
+        # first run: add every default; later runs: add only newly shipped feed types (e.g. Workable) the user doesn't have yet
+        if first or (type_ == "workable" and not db.one("SELECT id FROM sources WHERE url = ?", (url,))):
             db.execute("INSERT INTO sources (name, type, url, active, run_hours, notes) VALUES (?, ?, ?, ?, ?, ?)",
                        (name, type_, url, active, hours, notes))
 
